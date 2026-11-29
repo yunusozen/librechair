@@ -1,0 +1,129 @@
+// Package config loads all deploy-specific settings from environment variables.
+package config
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+type Config struct {
+	Env         string // "development" | "production"
+	HTTPAddr    string
+	SiteName    string
+	SiteURL     string // public base URL, used in emails and QR codes
+	DatabaseURL string
+
+	SessionTTL    time.Duration
+	SecureCookies bool
+
+	StorageDir string
+
+	MailFrom        string
+	SMTPHost        string
+	SMTPPort        int
+	SMTPUser        string
+	SMTPPassword    string
+	SMTPTLS         string // "starttls" | "tls" | "none"
+	MailLogOnly     bool   // print emails to the log instead of sending (dev)
+	AdminNotifyMail []string
+
+	GotenbergURL string // PDF rendering service; empty -> use local Chrome
+	ChromePath   string
+
+	AnthropicAPIKey string
+	AIModel         string
+	AIEffort        string
+
+	RunWorkerInProcess bool // serve also processes background jobs (small installs, dev)
+}
+
+func (c Config) IsDev() bool { return c.Env != "production" }
+
+// Load reads .env (if present) and the process environment.
+func Load() (Config, error) {
+	loadDotEnv(".env")
+	c := Config{
+		Env:                get("APP_ENV", "development"),
+		HTTPAddr:           get("HTTP_ADDR", ":8080"),
+		SiteName:           get("SITE_NAME", "LibreChair"),
+		SiteURL:            strings.TrimRight(get("SITE_URL", "http://localhost:5173"), "/"),
+		DatabaseURL:        get("DATABASE_URL", "postgres://localhost:5432/librechair?sslmode=disable"),
+		SessionTTL:         time.Duration(getInt("SESSION_TTL_HOURS", 24*14)) * time.Hour,
+		StorageDir:         get("STORAGE_DIR", "var/storage"),
+		MailFrom:           get("MAIL_FROM", "LibreChair <no-reply@localhost>"),
+		SMTPHost:           get("SMTP_HOST", ""),
+		SMTPPort:           getInt("SMTP_PORT", 587),
+		SMTPUser:           get("SMTP_USER", ""),
+		SMTPPassword:       get("SMTP_PASSWORD", ""),
+		SMTPTLS:            get("SMTP_TLS", "starttls"),
+		GotenbergURL:       get("GOTENBERG_URL", ""),
+		ChromePath:         get("CHROME_PATH", ""),
+		AnthropicAPIKey:    get("ANTHROPIC_API_KEY", ""),
+		AIModel:            get("AI_MODEL", "claude-opus-5-5"),
+		AIEffort:           get("AI_EFFORT", "high"),
+		RunWorkerInProcess: getBool("RUN_WORKER_IN_PROCESS", true),
+	}
+	c.SecureCookies = getBool("SECURE_COOKIES", !c.IsDev())
+	c.MailLogOnly = getBool("MAIL_LOG_ONLY", c.SMTPHost == "")
+	for _, e := range strings.Split(get("ADMIN_NOTIFY_EMAILS", ""), ",") {
+		if e = strings.TrimSpace(e); e != "" {
+			c.AdminNotifyMail = append(c.AdminNotifyMail, e)
+		}
+	}
+	if !c.IsDev() && c.SiteURL == "" {
+		return c, fmt.Errorf("SITE_URL is required in production")
+	}
+	return c, nil
+}
+
+func get(k, def string) string {
+	if v, ok := os.LookupEnv(k); ok {
+		return v
+	}
+	return def
+}
+
+func getInt(k string, def int) int {
+	if v, err := strconv.Atoi(get(k, "")); err == nil {
+		return v
+	}
+	return def
+}
+
+func getBool(k string, def bool) bool {
+	switch strings.ToLower(get(k, "")) {
+	case "1", "true", "yes", "on":
+		return true
+	case "0", "false", "no", "off":
+		return false
+	}
+	return def
+}
+
+// loadDotEnv sets variables from a simple KEY=VALUE file without overriding the real environment.
+func loadDotEnv(path string) {
+	f, err := os.Open(path)
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	s := bufio.NewScanner(f)
+	for s.Scan() {
+		line := strings.TrimSpace(s.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		k, v, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		k, v = strings.TrimSpace(k), strings.Trim(strings.TrimSpace(v), `"'`)
+		if _, exists := os.LookupEnv(k); !exists {
+			os.Setenv(k, v)
+		}
+	}
+}

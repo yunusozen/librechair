@@ -1,0 +1,13 @@
+{{define "subject"}}Verify your {{.SiteName}} account{{end}}
+{{define "body"}}Dear {{.Name}},
+
+Thank you for creating an account on {{.SiteName}}.
+
+Please confirm your email address by opening the link below:
+
+{{.Link}}
+
+This link is valid for 72 hours. If you did not create this account, you can ignore this email.
+
+{{.SiteName}}
+{{end}}

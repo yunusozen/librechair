@@ -1,0 +1,36 @@
+version: "2"
+sql:
+  # One block per module; each module only queries its own tables.
+  - engine: postgresql
+    schema: db/migrations
+    queries: internal/modules/identity/queries.sql
+    gen:
+      go: &gocfg
+        package: db
+        out: internal/modules/identity/db
+        sql_package: pgx/v5
+        emit_json_tags: false
+        emit_empty_slices: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: NullUUID
+          - db_type: citext
+            go_type: string
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              type: "*time.Time"
+  - engine: postgresql
+    schema: db/migrations
+    queries: internal/modules/notification/queries.sql
+    gen:
+      go:
+        <<: *gocfg
+        out: internal/modules/notification/db

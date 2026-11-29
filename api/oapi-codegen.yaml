@@ -1,0 +1,6 @@
+# Shared oapi-codegen settings; package/output are passed per module by the Makefile.
+generate:
+  chi-server: true
+  models: true
+output-options:
+  skip-prune: false

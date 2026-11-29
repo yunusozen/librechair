@@ -1,0 +1,8 @@
+.env
+var/
+web/node_modules/
+web/dist/*
+!web/dist/.gitkeep
+/librechair
+*.test
+.DS_Store

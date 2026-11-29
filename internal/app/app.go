@@ -1,0 +1,101 @@
+// Package app wires platform services and modules together.
+package app
+
+import (
+	"context"
+	"io/fs"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/librechair/librechair/internal/modules/identity"
+	"github.com/librechair/librechair/internal/modules/notification"
+	"github.com/librechair/librechair/internal/platform/auth"
+	"github.com/librechair/librechair/internal/platform/config"
+	"github.com/librechair/librechair/internal/platform/events"
+	"github.com/librechair/librechair/internal/platform/httpx"
+	"github.com/librechair/librechair/internal/platform/mailer"
+	"github.com/librechair/librechair/internal/platform/queue"
+	"github.com/librechair/librechair/internal/platform/storage"
+)
+
+type App struct {
+	Cfg      config.Config
+	Pool     *pgxpool.Pool
+	Queue    *queue.Queue
+	Bus      *events.Bus
+	Identity *identity.Module
+	Notify   *notification.Module
+}
+
+// New builds every module. work=true lets this process execute background jobs.
+func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
+	q := queue.New()
+	bus := events.NewBus(q)
+	if _, err := storage.NewLocal(cfg.StorageDir); err != nil {
+		return nil, err
+	}
+	a := &App{Cfg: cfg, Pool: pool, Queue: q, Bus: bus}
+	a.Identity = identity.NewModule(identity.NewService(pool, bus, cfg.SessionTTL), q, cfg.SecureCookies)
+	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
+
+	if err := q.Build(pool, work, slog.Default()); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// Router serves the JSON API under /api and the React SPA for everything else.
+func (a *App) Router(spa fs.FS) http.Handler {
+	r := chi.NewRouter()
+	r.Use(httpx.Recover, httpx.SecurityHeaders)
+
+	// API: modules register full paths (/api/...) as written in their OpenAPI specs.
+	r.Group(func(api chi.Router) {
+		api.Use(httpx.Logger, auth.CSRF(a.Cfg.SecureCookies), a.Identity.SessionMiddleware)
+		api.Get("/api/health", func(w http.ResponseWriter, r *http.Request) {
+			if err := a.Pool.Ping(r.Context()); err != nil {
+				httpx.WriteError(w, r, err)
+				return
+			}
+			httpx.JSON(w, 200, map[string]string{"status": "ok"})
+		})
+		a.Identity.Routes(api)
+		api.HandleFunc("/api/*", func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
+	})
+
+	r.Handle("/*", spaHandler(spa))
+	return r
+}
+
+// spaHandler serves built assets and falls back to index.html for client-side routes.
+func spaHandler(spa fs.FS) http.Handler {
+	files := http.FileServerFS(spa)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		p := strings.TrimPrefix(r.URL.Path, "/")
+		if p != "" {
+			if f, err := spa.Open(p); err == nil {
+				f.Close()
+				if strings.HasPrefix(p, "assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				files.ServeHTTP(w, r)
+				return
+			}
+		}
+		index, err := fs.ReadFile(spa, "index.html")
+		if err != nil {
+			http.Error(w, "Frontend not built. Run `make web-build`, or use the Vite dev server (make web-dev).", http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "no-cache")
+		_, _ = w.Write(index)
+	})
+}
+
+func (a *App) StartWorker(ctx context.Context) error { return a.Queue.Start(ctx) }
+func (a *App) StopWorker(ctx context.Context) error  { return a.Queue.Stop(ctx) }
