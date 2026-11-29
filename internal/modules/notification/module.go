@@ -32,6 +32,7 @@ func NewModule(svc *Service, q *queue.Queue, bus *events.Bus) *Module {
 	})
 	subscribeConference(svc, bus)
 	subscribeSubmission(svc, bus)
+	subscribeReview(svc, bus)
 	return &Module{Service: svc}
 }
 

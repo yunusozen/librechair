@@ -1,0 +1,14 @@
+{{define "subject"}}{{.Acronym}}: review request for paper #{{.Number}}{{end}}
+{{define "body"}}Dear {{if .ReviewerName}}{{.ReviewerName}}{{else}}colleague{{end}},
+
+You have been asked to review paper #{{.Number}} for {{.ConferenceName}} ({{.Acronym}}).
+
+Title: {{.Title}}
+{{if .DueDate}}Review due: {{.DueDate}}{{else}}No due date has been set yet.{{end}}
+
+Please accept or decline the assignment as soon as possible, then submit your review here:
+
+{{.Link}}
+
+{{.SiteName}}
+{{end}}

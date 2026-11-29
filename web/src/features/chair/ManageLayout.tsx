@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CopyPlus, ExternalLink, FileText, LayoutDashboard, ListTree, Lock, Settings2, Users } from "lucide-react";
+import { ArrowLeft, ClipboardCheck, CopyPlus, ExternalLink, FileText, LayoutDashboard, ListTree, Lock, Settings2, UserCheck, Users } from "lucide-react";
 import { ApiError, type Schemas } from "@/lib/api";
 import { Alert } from "@/components/ui/alert";
 import { PageSpinner } from "@/components/ui/spinner";
@@ -21,14 +21,22 @@ export function useManagedSlug() {
   return useParams({ from: "/conferences/$slug/manage" }).slug;
 }
 
+// `path` is relative to /conferences/$slug/manage. Links are built as plain strings so new
+// entries do not depend on the routes being registered in the typed route tree yet.
 const nav = [
-  { to: "/conferences/$slug/manage", label: "Overview", icon: LayoutDashboard, exact: true },
-  { to: "/conferences/$slug/manage/settings", label: "Settings", icon: Settings2 },
-  { to: "/conferences/$slug/manage/tracks", label: "Tracks & topics", icon: ListTree },
-  { to: "/conferences/$slug/manage/committee", label: "Committee", icon: Users },
-  { to: "/conferences/$slug/manage/submissions", label: "Submissions", icon: FileText },
-  { to: "/conferences/$slug/manage/clone", label: "Next edition", icon: CopyPlus },
+  { path: "", label: "Overview", icon: LayoutDashboard, exact: true },
+  { path: "settings", label: "Settings", icon: Settings2 },
+  { path: "tracks", label: "Tracks & topics", icon: ListTree },
+  { path: "committee", label: "Committee", icon: Users },
+  { path: "submissions", label: "Submissions", icon: FileText },
+  { path: "assignments", label: "Assignments", icon: UserCheck },
+  { path: "reviews", label: "Reviews", icon: ClipboardCheck },
+  { path: "clone", label: "Next edition", icon: CopyPlus },
 ] as const;
+
+function manageHref(slug: string, path: string) {
+  return `/conferences/${encodeURIComponent(slug)}/manage${path ? `/${path}` : ""}`;
+}
 
 export function ManageLayout() {
   const slug = useManagedSlug();
@@ -87,11 +95,10 @@ export function ManageLayout() {
         <div className="grid gap-6 md:grid-cols-[13rem_1fr]">
           <nav aria-label="Conference management" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
             <ul className="flex gap-1 md:sticky md:top-4 md:flex-col">
-              {nav.map(({ to, label, icon: Icon, ...rest }) => (
-                <li key={to}>
+              {nav.map(({ path, label, icon: Icon, ...rest }) => (
+                <li key={path}>
                   <Link
-                    to={to}
-                    params={{ slug }}
+                    to={manageHref(slug, path)}
                     activeOptions={{ exact: "exact" in rest }}
                     className="flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm text-muted hover:bg-brand-soft hover:text-ink"
                     activeProps={{ className: "bg-brand-soft font-medium text-brand" }}

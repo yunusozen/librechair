@@ -1,0 +1,13 @@
+{{define "subject"}}{{.Acronym}}: {{if .Overdue}}overdue review for paper #{{.Number}}{{else}}review for paper #{{.Number}} due soon{{end}}{{end}}
+{{define "body"}}Dear {{if .ReviewerName}}{{.ReviewerName}}{{else}}colleague{{end}},
+{{if .Overdue}}
+Your review of paper #{{.Number}} for {{.ConferenceName}} ({{.Acronym}}) is overdue{{if .DueDate}} (it was due {{.DueDate}}){{end}}. Please submit it as soon as possible, or let the chairs know if you cannot complete it.
+{{else}}
+This is a friendly reminder that your review of paper #{{.Number}} for {{.ConferenceName}} ({{.Acronym}}) is due{{if .DueDate}} {{.DueDate}}{{else}} soon{{end}}.
+{{end}}
+Title: {{.Title}}
+
+{{.Link}}
+
+{{.SiteName}}
+{{end}}

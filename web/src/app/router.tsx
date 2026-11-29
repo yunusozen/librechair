@@ -87,6 +87,21 @@ const manageChildren = [
   }),
   createRoute({
     getParentRoute: () => manageRoute,
+    path: "assignments",
+    component: lazyRouteComponent(() => import("@/features/chair/AssignmentsPage"), "AssignmentsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "reviews",
+    component: lazyRouteComponent(() => import("@/features/chair/ReviewsOverviewPage"), "ReviewsOverviewPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "reviews/$submissionId",
+    component: lazyRouteComponent(() => import("@/features/chair/PaperReviewsPage"), "PaperReviewsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
     path: "clone",
     component: lazyRouteComponent(() => import("@/features/chair/ClonePage"), "ClonePage"),
   }),
@@ -116,6 +131,19 @@ const routes = [
     path: "/conferences/$slug/submit",
     beforeLoad: requireAuth,
     component: lazyRouteComponent(() => import("@/features/submission/SubmitPage"), "SubmitPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/conferences/$slug/review",
+    beforeLoad: requireAuth,
+    validateSearch: z.object({ tab: z.enum(["assignments", "bidding"]).optional() }),
+    component: lazyRouteComponent(() => import("@/features/review/ReviewerHomePage"), "ReviewerHomePage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/reviews/$assignmentId",
+    beforeLoad: requireAuth,
+    component: lazyRouteComponent(() => import("@/features/review/ReviewWorkspacePage"), "ReviewWorkspacePage"),
   }),
   createRoute({
     getParentRoute: () => rootRoute,

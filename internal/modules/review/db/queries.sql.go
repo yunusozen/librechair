@@ -7,15 +7,819 @@ package db
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholder = `-- name: Placeholder :one
-SELECT 1
+const addAutoConflict = `-- name: AddAutoConflict :execrows
+INSERT INTO conflicts (submission_id, user_id, source, reason)
+SELECT $1::uuid, $2::uuid, 'auto', $3::text
+WHERE NOT EXISTS (SELECT 1 FROM conflict_dismissals d WHERE d.submission_id = $1::uuid AND d.user_id = $2::uuid)
+ON CONFLICT (submission_id, user_id) DO NOTHING
 `
 
-func (q *Queries) Placeholder(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholder)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type AddAutoConflictParams struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+	Reason       string
+}
+
+// Automatic conflicts respect chair dismissals.
+func (q *Queries) AddAutoConflict(ctx context.Context, arg AddAutoConflictParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addAutoConflict, arg.SubmissionID, arg.UserID, arg.Reason)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const addConflictIfAbsent = `-- name: AddConflictIfAbsent :execrows
+INSERT INTO conflicts (submission_id, user_id, source, reason) VALUES ($1, $2, $3, $4)
+ON CONFLICT (submission_id, user_id) DO NOTHING
+`
+
+type AddConflictIfAbsentParams struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+	Source       string
+	Reason       string
+}
+
+func (q *Queries) AddConflictIfAbsent(ctx context.Context, arg AddConflictIfAbsentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, addConflictIfAbsent,
+		arg.SubmissionID,
+		arg.UserID,
+		arg.Source,
+		arg.Reason,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createAssignment = `-- name: CreateAssignment :one
+INSERT INTO review_assignments (submission_id, reviewer_id, assigned_by, due_at, assigned_at)
+VALUES ($1, $2, $3, $4, $5)
+RETURNING id, submission_id, reviewer_id, assigned_by, status, decline_reason, due_at, assigned_at, last_reminder_at, reminder_count, due_soon_sent_at, overdue_reminders
+`
+
+type CreateAssignmentParams struct {
+	SubmissionID uuid.UUID
+	ReviewerID   uuid.UUID
+	AssignedBy   uuid.NullUUID
+	DueAt        *time.Time
+	AssignedAt   time.Time
+}
+
+func (q *Queries) CreateAssignment(ctx context.Context, arg CreateAssignmentParams) (ReviewAssignment, error) {
+	row := q.db.QueryRow(ctx, createAssignment,
+		arg.SubmissionID,
+		arg.ReviewerID,
+		arg.AssignedBy,
+		arg.DueAt,
+		arg.AssignedAt,
+	)
+	var i ReviewAssignment
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.ReviewerID,
+		&i.AssignedBy,
+		&i.Status,
+		&i.DeclineReason,
+		&i.DueAt,
+		&i.AssignedAt,
+		&i.LastReminderAt,
+		&i.ReminderCount,
+		&i.DueSoonSentAt,
+		&i.OverdueReminders,
+	)
+	return i, err
+}
+
+const createComment = `-- name: CreateComment :one
+INSERT INTO discussion_comments (submission_id, author_id, body, created_at) VALUES ($1, $2, $3, $4) RETURNING id, submission_id, author_id, body, created_at
+`
+
+type CreateCommentParams struct {
+	SubmissionID uuid.UUID
+	AuthorID     uuid.UUID
+	Body         string
+	CreatedAt    time.Time
+}
+
+func (q *Queries) CreateComment(ctx context.Context, arg CreateCommentParams) (DiscussionComment, error) {
+	row := q.db.QueryRow(ctx, createComment,
+		arg.SubmissionID,
+		arg.AuthorID,
+		arg.Body,
+		arg.CreatedAt,
+	)
+	var i DiscussionComment
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.AuthorID,
+		&i.Body,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const deleteAssignment = `-- name: DeleteAssignment :exec
+DELETE FROM review_assignments WHERE id = $1
+`
+
+func (q *Queries) DeleteAssignment(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAssignment, id)
+	return err
+}
+
+const deleteAutoConflictsExcept = `-- name: DeleteAutoConflictsExcept :many
+DELETE FROM conflicts
+WHERE submission_id = $1 AND source = 'auto' AND NOT (user_id = ANY($2::uuid[]))
+RETURNING user_id
+`
+
+type DeleteAutoConflictsExceptParams struct {
+	SubmissionID uuid.UUID
+	Keep         []uuid.UUID
+}
+
+// Removes automatic conflicts of a submission whose reason no longer applies.
+func (q *Queries) DeleteAutoConflictsExcept(ctx context.Context, arg DeleteAutoConflictsExceptParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, deleteAutoConflictsExcept, arg.SubmissionID, arg.Keep)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteBid = `-- name: DeleteBid :exec
+DELETE FROM bids WHERE submission_id = $1 AND reviewer_id = $2
+`
+
+type DeleteBidParams struct {
+	SubmissionID uuid.UUID
+	ReviewerID   uuid.UUID
+}
+
+func (q *Queries) DeleteBid(ctx context.Context, arg DeleteBidParams) error {
+	_, err := q.db.Exec(ctx, deleteBid, arg.SubmissionID, arg.ReviewerID)
+	return err
+}
+
+const deleteConflict = `-- name: DeleteConflict :execrows
+DELETE FROM conflicts WHERE submission_id = $1 AND user_id = $2
+`
+
+type DeleteConflictParams struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) DeleteConflict(ctx context.Context, arg DeleteConflictParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteConflict, arg.SubmissionID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteReview = `-- name: DeleteReview :exec
+DELETE FROM reviews WHERE assignment_id = $1
+`
+
+func (q *Queries) DeleteReview(ctx context.Context, assignmentID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteReview, assignmentID)
+	return err
+}
+
+const dismissConflict = `-- name: DismissConflict :exec
+INSERT INTO conflict_dismissals (submission_id, user_id, dismissed_by) VALUES ($1, $2, $3)
+ON CONFLICT (submission_id, user_id) DO NOTHING
+`
+
+type DismissConflictParams struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+	DismissedBy  uuid.NullUUID
+}
+
+func (q *Queries) DismissConflict(ctx context.Context, arg DismissConflictParams) error {
+	_, err := q.db.Exec(ctx, dismissConflict, arg.SubmissionID, arg.UserID, arg.DismissedBy)
+	return err
+}
+
+const getAssignment = `-- name: GetAssignment :one
+SELECT id, submission_id, reviewer_id, assigned_by, status, decline_reason, due_at, assigned_at, last_reminder_at, reminder_count, due_soon_sent_at, overdue_reminders FROM review_assignments WHERE id = $1
+`
+
+func (q *Queries) GetAssignment(ctx context.Context, id uuid.UUID) (ReviewAssignment, error) {
+	row := q.db.QueryRow(ctx, getAssignment, id)
+	var i ReviewAssignment
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.ReviewerID,
+		&i.AssignedBy,
+		&i.Status,
+		&i.DeclineReason,
+		&i.DueAt,
+		&i.AssignedAt,
+		&i.LastReminderAt,
+		&i.ReminderCount,
+		&i.DueSoonSentAt,
+		&i.OverdueReminders,
+	)
+	return i, err
+}
+
+const getAssignmentByPair = `-- name: GetAssignmentByPair :one
+SELECT id, submission_id, reviewer_id, assigned_by, status, decline_reason, due_at, assigned_at, last_reminder_at, reminder_count, due_soon_sent_at, overdue_reminders FROM review_assignments WHERE submission_id = $1 AND reviewer_id = $2
+`
+
+type GetAssignmentByPairParams struct {
+	SubmissionID uuid.UUID
+	ReviewerID   uuid.UUID
+}
+
+func (q *Queries) GetAssignmentByPair(ctx context.Context, arg GetAssignmentByPairParams) (ReviewAssignment, error) {
+	row := q.db.QueryRow(ctx, getAssignmentByPair, arg.SubmissionID, arg.ReviewerID)
+	var i ReviewAssignment
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.ReviewerID,
+		&i.AssignedBy,
+		&i.Status,
+		&i.DeclineReason,
+		&i.DueAt,
+		&i.AssignedAt,
+		&i.LastReminderAt,
+		&i.ReminderCount,
+		&i.DueSoonSentAt,
+		&i.OverdueReminders,
+	)
+	return i, err
+}
+
+const getAssignmentForUpdate = `-- name: GetAssignmentForUpdate :one
+SELECT id, submission_id, reviewer_id, assigned_by, status, decline_reason, due_at, assigned_at, last_reminder_at, reminder_count, due_soon_sent_at, overdue_reminders FROM review_assignments WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetAssignmentForUpdate(ctx context.Context, id uuid.UUID) (ReviewAssignment, error) {
+	row := q.db.QueryRow(ctx, getAssignmentForUpdate, id)
+	var i ReviewAssignment
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.ReviewerID,
+		&i.AssignedBy,
+		&i.Status,
+		&i.DeclineReason,
+		&i.DueAt,
+		&i.AssignedAt,
+		&i.LastReminderAt,
+		&i.ReminderCount,
+		&i.DueSoonSentAt,
+		&i.OverdueReminders,
+	)
+	return i, err
+}
+
+const getConflict = `-- name: GetConflict :one
+SELECT submission_id, user_id, source, reason, created_at FROM conflicts WHERE submission_id = $1 AND user_id = $2
+`
+
+type GetConflictParams struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) GetConflict(ctx context.Context, arg GetConflictParams) (Conflict, error) {
+	row := q.db.QueryRow(ctx, getConflict, arg.SubmissionID, arg.UserID)
+	var i Conflict
+	err := row.Scan(
+		&i.SubmissionID,
+		&i.UserID,
+		&i.Source,
+		&i.Reason,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getReview = `-- name: GetReview :one
+
+SELECT assignment_id, overall_score, confidence, originality, technical_quality, clarity, relevance, summary, strengths, weaknesses, comments_to_authors, confidential_comments, ai_draft_used, status, submitted_at, created_at, updated_at FROM reviews WHERE assignment_id = $1
+`
+
+// ---------- reviews ----------
+func (q *Queries) GetReview(ctx context.Context, assignmentID uuid.UUID) (Review, error) {
+	row := q.db.QueryRow(ctx, getReview, assignmentID)
+	var i Review
+	err := row.Scan(
+		&i.AssignmentID,
+		&i.OverallScore,
+		&i.Confidence,
+		&i.Originality,
+		&i.TechnicalQuality,
+		&i.Clarity,
+		&i.Relevance,
+		&i.Summary,
+		&i.Strengths,
+		&i.Weaknesses,
+		&i.CommentsToAuthors,
+		&i.ConfidentialComments,
+		&i.AiDraftUsed,
+		&i.Status,
+		&i.SubmittedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listAssignmentsByReviewer = `-- name: ListAssignmentsByReviewer :many
+SELECT id, submission_id, reviewer_id, assigned_by, status, decline_reason, due_at, assigned_at, last_reminder_at, reminder_count, due_soon_sent_at, overdue_reminders FROM review_assignments WHERE reviewer_id = $1 ORDER BY assigned_at, id
+`
+
+func (q *Queries) ListAssignmentsByReviewer(ctx context.Context, reviewerID uuid.UUID) ([]ReviewAssignment, error) {
+	rows, err := q.db.Query(ctx, listAssignmentsByReviewer, reviewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReviewAssignment{}
+	for rows.Next() {
+		var i ReviewAssignment
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.ReviewerID,
+			&i.AssignedBy,
+			&i.Status,
+			&i.DeclineReason,
+			&i.DueAt,
+			&i.AssignedAt,
+			&i.LastReminderAt,
+			&i.ReminderCount,
+			&i.DueSoonSentAt,
+			&i.OverdueReminders,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAssignmentsBySubmissions = `-- name: ListAssignmentsBySubmissions :many
+
+SELECT id, submission_id, reviewer_id, assigned_by, status, decline_reason, due_at, assigned_at, last_reminder_at, reminder_count, due_soon_sent_at, overdue_reminders FROM review_assignments WHERE submission_id = ANY($1::uuid[]) ORDER BY assigned_at, id
+`
+
+// ---------- assignments ----------
+func (q *Queries) ListAssignmentsBySubmissions(ctx context.Context, submissionIds []uuid.UUID) ([]ReviewAssignment, error) {
+	rows, err := q.db.Query(ctx, listAssignmentsBySubmissions, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReviewAssignment{}
+	for rows.Next() {
+		var i ReviewAssignment
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.ReviewerID,
+			&i.AssignedBy,
+			&i.Status,
+			&i.DeclineReason,
+			&i.DueAt,
+			&i.AssignedAt,
+			&i.LastReminderAt,
+			&i.ReminderCount,
+			&i.DueSoonSentAt,
+			&i.OverdueReminders,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listBidsBySubmissions = `-- name: ListBidsBySubmissions :many
+SELECT submission_id, reviewer_id, preference, updated_at FROM bids WHERE submission_id = ANY($1::uuid[]) ORDER BY submission_id, reviewer_id
+`
+
+func (q *Queries) ListBidsBySubmissions(ctx context.Context, submissionIds []uuid.UUID) ([]Bid, error) {
+	rows, err := q.db.Query(ctx, listBidsBySubmissions, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Bid{}
+	for rows.Next() {
+		var i Bid
+		if err := rows.Scan(
+			&i.SubmissionID,
+			&i.ReviewerID,
+			&i.Preference,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listComments = `-- name: ListComments :many
+
+SELECT id, submission_id, author_id, body, created_at FROM discussion_comments WHERE submission_id = $1 ORDER BY created_at, id
+`
+
+// ---------- discussion ----------
+func (q *Queries) ListComments(ctx context.Context, submissionID uuid.UUID) ([]DiscussionComment, error) {
+	rows, err := q.db.Query(ctx, listComments, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DiscussionComment{}
+	for rows.Next() {
+		var i DiscussionComment
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.AuthorID,
+			&i.Body,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConflictsBySubmissions = `-- name: ListConflictsBySubmissions :many
+
+SELECT submission_id, user_id, source, reason, created_at FROM conflicts WHERE submission_id = ANY($1::uuid[]) ORDER BY submission_id, created_at
+`
+
+// ---------- conflicts ----------
+func (q *Queries) ListConflictsBySubmissions(ctx context.Context, submissionIds []uuid.UUID) ([]Conflict, error) {
+	rows, err := q.db.Query(ctx, listConflictsBySubmissions, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Conflict{}
+	for rows.Next() {
+		var i Conflict
+		if err := rows.Scan(
+			&i.SubmissionID,
+			&i.UserID,
+			&i.Source,
+			&i.Reason,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDismissals = `-- name: ListDismissals :many
+SELECT submission_id, user_id FROM conflict_dismissals WHERE submission_id = ANY($1::uuid[])
+`
+
+type ListDismissalsRow struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) ListDismissals(ctx context.Context, submissionIds []uuid.UUID) ([]ListDismissalsRow, error) {
+	rows, err := q.db.Query(ctx, listDismissals, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListDismissalsRow{}
+	for rows.Next() {
+		var i ListDismissalsRow
+		if err := rows.Scan(&i.SubmissionID, &i.UserID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenAssignments = `-- name: ListOpenAssignments :many
+SELECT a.id, a.submission_id, a.reviewer_id, a.assigned_by, a.status, a.decline_reason, a.due_at, a.assigned_at, a.last_reminder_at, a.reminder_count, a.due_soon_sent_at, a.overdue_reminders FROM review_assignments a
+LEFT JOIN reviews r ON r.assignment_id = a.id
+WHERE a.status IN ('pending', 'accepted') AND (r.status IS NULL OR r.status <> 'submitted')
+ORDER BY a.submission_id, a.assigned_at
+`
+
+// Assignments that may still need a reminder: not declined, review not submitted.
+func (q *Queries) ListOpenAssignments(ctx context.Context) ([]ReviewAssignment, error) {
+	rows, err := q.db.Query(ctx, listOpenAssignments)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReviewAssignment{}
+	for rows.Next() {
+		var i ReviewAssignment
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.ReviewerID,
+			&i.AssignedBy,
+			&i.Status,
+			&i.DeclineReason,
+			&i.DueAt,
+			&i.AssignedAt,
+			&i.LastReminderAt,
+			&i.ReminderCount,
+			&i.DueSoonSentAt,
+			&i.OverdueReminders,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReviewsByAssignments = `-- name: ListReviewsByAssignments :many
+SELECT assignment_id, overall_score, confidence, originality, technical_quality, clarity, relevance, summary, strengths, weaknesses, comments_to_authors, confidential_comments, ai_draft_used, status, submitted_at, created_at, updated_at FROM reviews WHERE assignment_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListReviewsByAssignments(ctx context.Context, assignmentIds []uuid.UUID) ([]Review, error) {
+	rows, err := q.db.Query(ctx, listReviewsByAssignments, assignmentIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Review{}
+	for rows.Next() {
+		var i Review
+		if err := rows.Scan(
+			&i.AssignmentID,
+			&i.OverallScore,
+			&i.Confidence,
+			&i.Originality,
+			&i.TechnicalQuality,
+			&i.Clarity,
+			&i.Relevance,
+			&i.Summary,
+			&i.Strengths,
+			&i.Weaknesses,
+			&i.CommentsToAuthors,
+			&i.ConfidentialComments,
+			&i.AiDraftUsed,
+			&i.Status,
+			&i.SubmittedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recordReminder = `-- name: RecordReminder :exec
+UPDATE review_assignments SET
+    last_reminder_at  = $1::timestamptz,
+    reminder_count    = reminder_count + 1,
+    due_soon_sent_at  = CASE WHEN $2::boolean THEN $1::timestamptz ELSE due_soon_sent_at END,
+    overdue_reminders = overdue_reminders + CASE WHEN $3::boolean THEN 1 ELSE 0 END
+WHERE id = $4
+`
+
+type RecordReminderParams struct {
+	SentAt  time.Time
+	DueSoon bool
+	Overdue bool
+	ID      uuid.UUID
+}
+
+func (q *Queries) RecordReminder(ctx context.Context, arg RecordReminderParams) error {
+	_, err := q.db.Exec(ctx, recordReminder,
+		arg.SentAt,
+		arg.DueSoon,
+		arg.Overdue,
+		arg.ID,
+	)
+	return err
+}
+
+const setAssignmentDue = `-- name: SetAssignmentDue :exec
+UPDATE review_assignments SET due_at = $2, due_soon_sent_at = NULL, overdue_reminders = 0 WHERE id = $1
+`
+
+type SetAssignmentDueParams struct {
+	ID    uuid.UUID
+	DueAt *time.Time
+}
+
+func (q *Queries) SetAssignmentDue(ctx context.Context, arg SetAssignmentDueParams) error {
+	_, err := q.db.Exec(ctx, setAssignmentDue, arg.ID, arg.DueAt)
+	return err
+}
+
+const setAssignmentStatus = `-- name: SetAssignmentStatus :one
+UPDATE review_assignments SET status = $2, decline_reason = $3 WHERE id = $1 RETURNING id, submission_id, reviewer_id, assigned_by, status, decline_reason, due_at, assigned_at, last_reminder_at, reminder_count, due_soon_sent_at, overdue_reminders
+`
+
+type SetAssignmentStatusParams struct {
+	ID            uuid.UUID
+	Status        string
+	DeclineReason string
+}
+
+func (q *Queries) SetAssignmentStatus(ctx context.Context, arg SetAssignmentStatusParams) (ReviewAssignment, error) {
+	row := q.db.QueryRow(ctx, setAssignmentStatus, arg.ID, arg.Status, arg.DeclineReason)
+	var i ReviewAssignment
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.ReviewerID,
+		&i.AssignedBy,
+		&i.Status,
+		&i.DeclineReason,
+		&i.DueAt,
+		&i.AssignedAt,
+		&i.LastReminderAt,
+		&i.ReminderCount,
+		&i.DueSoonSentAt,
+		&i.OverdueReminders,
+	)
+	return i, err
+}
+
+const setConflict = `-- name: SetConflict :exec
+INSERT INTO conflicts (submission_id, user_id, source, reason) VALUES ($1, $2, $3, $4)
+ON CONFLICT (submission_id, user_id) DO UPDATE SET source = EXCLUDED.source, reason = EXCLUDED.reason
+`
+
+type SetConflictParams struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+	Source       string
+	Reason       string
+}
+
+// Chair-set conflicts replace whatever was stored.
+func (q *Queries) SetConflict(ctx context.Context, arg SetConflictParams) error {
+	_, err := q.db.Exec(ctx, setConflict,
+		arg.SubmissionID,
+		arg.UserID,
+		arg.Source,
+		arg.Reason,
+	)
+	return err
+}
+
+const upsertBid = `-- name: UpsertBid :exec
+
+INSERT INTO bids (submission_id, reviewer_id, preference) VALUES ($1, $2, $3)
+ON CONFLICT (submission_id, reviewer_id) DO UPDATE SET preference = EXCLUDED.preference, updated_at = now()
+`
+
+type UpsertBidParams struct {
+	SubmissionID uuid.UUID
+	ReviewerID   uuid.UUID
+	Preference   string
+}
+
+// ---------- bids ----------
+func (q *Queries) UpsertBid(ctx context.Context, arg UpsertBidParams) error {
+	_, err := q.db.Exec(ctx, upsertBid, arg.SubmissionID, arg.ReviewerID, arg.Preference)
+	return err
+}
+
+const upsertReview = `-- name: UpsertReview :one
+INSERT INTO reviews (assignment_id, overall_score, confidence, originality, technical_quality, clarity, relevance,
+    summary, strengths, weaknesses, comments_to_authors, confidential_comments, ai_draft_used, status, submitted_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+    $8, $9, $10, $11, $12, $13, $14, $15, $16::timestamptz)
+ON CONFLICT (assignment_id) DO UPDATE SET
+    overall_score = EXCLUDED.overall_score, confidence = EXCLUDED.confidence, originality = EXCLUDED.originality,
+    technical_quality = EXCLUDED.technical_quality, clarity = EXCLUDED.clarity, relevance = EXCLUDED.relevance,
+    summary = EXCLUDED.summary, strengths = EXCLUDED.strengths, weaknesses = EXCLUDED.weaknesses,
+    comments_to_authors = EXCLUDED.comments_to_authors, confidential_comments = EXCLUDED.confidential_comments,
+    ai_draft_used = EXCLUDED.ai_draft_used, status = EXCLUDED.status,
+    submitted_at = COALESCE(reviews.submitted_at, EXCLUDED.submitted_at), updated_at = EXCLUDED.updated_at
+RETURNING assignment_id, overall_score, confidence, originality, technical_quality, clarity, relevance, summary, strengths, weaknesses, comments_to_authors, confidential_comments, ai_draft_used, status, submitted_at, created_at, updated_at
+`
+
+type UpsertReviewParams struct {
+	AssignmentID         uuid.UUID
+	OverallScore         pgtype.Int2
+	Confidence           pgtype.Int2
+	Originality          pgtype.Int2
+	TechnicalQuality     pgtype.Int2
+	Clarity              pgtype.Int2
+	Relevance            pgtype.Int2
+	Summary              string
+	Strengths            string
+	Weaknesses           string
+	CommentsToAuthors    string
+	ConfidentialComments string
+	AiDraftUsed          bool
+	Status               string
+	SubmittedAt          *time.Time
+	Now                  time.Time
+}
+
+func (q *Queries) UpsertReview(ctx context.Context, arg UpsertReviewParams) (Review, error) {
+	row := q.db.QueryRow(ctx, upsertReview,
+		arg.AssignmentID,
+		arg.OverallScore,
+		arg.Confidence,
+		arg.Originality,
+		arg.TechnicalQuality,
+		arg.Clarity,
+		arg.Relevance,
+		arg.Summary,
+		arg.Strengths,
+		arg.Weaknesses,
+		arg.CommentsToAuthors,
+		arg.ConfidentialComments,
+		arg.AiDraftUsed,
+		arg.Status,
+		arg.SubmittedAt,
+		arg.Now,
+	)
+	var i Review
+	err := row.Scan(
+		&i.AssignmentID,
+		&i.OverallScore,
+		&i.Confidence,
+		&i.Originality,
+		&i.TechnicalQuality,
+		&i.Clarity,
+		&i.Relevance,
+		&i.Summary,
+		&i.Strengths,
+		&i.Weaknesses,
+		&i.CommentsToAuthors,
+		&i.ConfidentialComments,
+		&i.AiDraftUsed,
+		&i.Status,
+		&i.SubmittedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

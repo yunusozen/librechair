@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, CopyPlus, ListTree, Settings2, Users } from "lucide-react";
 import { call, client } from "@/lib/api";
 import { PHASES, STATUS_LABELS, settingsToInput, type ConfStatus } from "@/lib/conference";
@@ -12,6 +12,7 @@ import { Card, CardBody } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { keys } from "@/features/conference/queries";
 import { useManaged, useManagedSlug } from "./ManageLayout";
+import { overviewQuery, reviewPaths } from "./review/api";
 
 const phaseHints: Record<ConfStatus, string> = {
   draft: "Set up the call for papers, deadlines and committee. Only the committee can see the conference.",
@@ -152,7 +153,34 @@ export function OverviewPage() {
           </CardBody>
         </Card>
       </div>
+      {s.status !== "draft" && s.status !== "open" && <ReviewProgressCard slug={slug} />}
     </div>
+  );
+}
+
+function ReviewProgressCard({ slug }: { slug: string }) {
+  const q = useQuery(overviewQuery(slug));
+  if (!q.data) return null;
+  const t = q.data.totals;
+  const pct = t.assignments ? Math.round((t.submittedReviews / t.assignments) * 100) : 0;
+  return (
+    <Card>
+      <CardBody>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-xl font-semibold">Review progress</h2>
+          <Link to={reviewPaths.overview(slug)} className="text-sm font-medium text-brand hover:underline">
+            Open reviews
+          </Link>
+        </div>
+        <p className="mt-2 text-sm text-muted">
+          {t.submittedReviews} of {t.assignments} reviews submitted · {t.fullyAssigned} of {t.papers} papers fully assigned
+          {t.overdue > 0 && <span className="font-medium text-danger"> · {t.overdue} overdue</span>}
+        </p>
+        <div className="mt-2 h-2 overflow-hidden rounded-full bg-paper ring-1 ring-line" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Reviews submitted">
+          <div className="h-full bg-brand" style={{ width: `${pct}%` }} />
+        </div>
+      </CardBody>
+    </Card>
   );
 }
 

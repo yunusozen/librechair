@@ -120,6 +120,13 @@ type Conflict struct {
 	CreatedAt    time.Time
 }
 
+type ConflictDismissal struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+	DismissedBy  uuid.NullUUID
+	CreatedAt    time.Time
+}
+
 type DiscussionComment struct {
 	ID           uuid.UUID
 	SubmissionID uuid.UUID
@@ -223,16 +230,18 @@ type Review struct {
 }
 
 type ReviewAssignment struct {
-	ID             uuid.UUID
-	SubmissionID   uuid.UUID
-	ReviewerID     uuid.UUID
-	AssignedBy     uuid.NullUUID
-	Status         string
-	DeclineReason  string
-	DueAt          *time.Time
-	AssignedAt     time.Time
-	LastReminderAt *time.Time
-	ReminderCount  int16
+	ID               uuid.UUID
+	SubmissionID     uuid.UUID
+	ReviewerID       uuid.UUID
+	AssignedBy       uuid.NullUUID
+	Status           string
+	DeclineReason    string
+	DueAt            *time.Time
+	AssignedAt       time.Time
+	LastReminderAt   *time.Time
+	ReminderCount    int16
+	DueSoonSentAt    *time.Time
+	OverdueReminders int16
 }
 
 type Series struct {

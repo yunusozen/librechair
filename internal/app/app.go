@@ -14,6 +14,7 @@ import (
 	"github.com/librechair/librechair/internal/modules/conference"
 	"github.com/librechair/librechair/internal/modules/identity"
 	"github.com/librechair/librechair/internal/modules/notification"
+	"github.com/librechair/librechair/internal/modules/review"
 	"github.com/librechair/librechair/internal/modules/submission"
 	"github.com/librechair/librechair/internal/platform/auth"
 	"github.com/librechair/librechair/internal/platform/config"
@@ -33,6 +34,7 @@ type App struct {
 	Conference *conference.Module
 	Notify     *notification.Module
 	Submission *submission.Module
+	Review     *review.Module
 	Storage    storage.Storage
 }
 
@@ -48,6 +50,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
 	a.Identity = identity.NewModule(identity.NewService(pool, bus, cfg.SessionTTL), q, cfg.SecureCookies)
 	a.Conference = conference.NewModule(conference.NewService(pool, bus, a.Identity.Service, cfg))
 	a.Submission = submission.NewModule(submission.NewService(pool, bus, a.Conference.Service, a.Conference.Resolver(), a.Identity.Service, store))
+	a.Review = review.NewModule(review.NewService(pool, bus, a.Conference.Service, a.Submission.Service, a.Conference.Resolver(), a.Identity.Service), q, bus)
 	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
 
 	if err := q.Build(pool, work, slog.Default()); err != nil {
@@ -74,6 +77,7 @@ func (a *App) Router(spa fs.FS) http.Handler {
 		a.Identity.Routes(api)
 		a.Conference.Routes(api)
 		a.Submission.Routes(api)
+		a.Review.Routes(api)
 		api.HandleFunc("/api/*", func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	})
 

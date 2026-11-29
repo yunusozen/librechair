@@ -1,0 +1,16 @@
+{{define "subject"}}{{.Acronym}}: {{.ReviewerName}} declined to review paper #{{.Number}}{{end}}
+{{define "body"}}Hello,
+
+{{.ReviewerName}} declined the review assignment for paper #{{.Number}} of {{.Acronym}}.
+
+Title: {{.Title}}
+
+Reason given:
+{{.Reason}}
+
+You may want to assign another reviewer:
+
+{{.Link}}
+
+{{.SiteName}}
+{{end}}

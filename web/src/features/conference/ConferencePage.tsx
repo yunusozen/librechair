@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, CalendarDays, ExternalLink, Globe, Mail, MapPin, Settings2, ShieldCheck, Upload } from "lucide-react";
+import { ArrowLeft, CalendarDays, ExternalLink, Globe, Mail, MapPin, Settings2, ShieldCheck, Upload, ClipboardCheck } from "lucide-react";
 import { formatDay, formatDayRange, formatInstant, deadlineText } from "@/lib/dates";
 import { Card, CardBody } from "@/components/ui/card";
 import { PageSpinner } from "@/components/ui/spinner";
@@ -62,6 +62,11 @@ export function ConferencePage() {
           {s.isSubmissionOpen && (
             <Link to="/conferences/$slug/submit" params={{ slug }} className={buttonClass("primary")}>
               <Upload className="size-4" aria-hidden /> Submit a paper
+            </Link>
+          )}
+          {c.myRoles.includes("pc") && (
+            <Link to="/conferences/$slug/review" params={{ slug }} className={buttonClass("secondary")}>
+              <ClipboardCheck className="size-4" aria-hidden /> Reviewer area
             </Link>
           )}
           {isChair && (

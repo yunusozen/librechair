@@ -187,6 +187,7 @@ func (ReviewerAssigned) EventType() string { return "review.assigned" }
 // ReviewAssignmentDeclined: review -> notification (tell chairs).
 type ReviewAssignmentDeclined struct {
 	AssignmentID uuid.UUID `json:"assignmentId"`
+	SubmissionID uuid.UUID `json:"submissionId"`
 	ConferenceID uuid.UUID `json:"conferenceId"`
 	Slug         string    `json:"slug"`
 	Acronym      string    `json:"acronym"`

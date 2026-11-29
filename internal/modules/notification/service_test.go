@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -132,5 +133,41 @@ func TestConferenceTemplateOverride(t *testing.T) {
 		if err != nil || subject != "ICAI: submission #3 updated" || !strings.Contains(body, "were updated") {
 			t.Fatalf("fallback for %q: %q %q %v", bad, subject, body, err)
 		}
+	}
+}
+
+func TestReviewTemplatesRender(t *testing.T) {
+	due := time.Date(2027, 3, 12, 20, 59, 0, 0, time.UTC)
+	cases := map[string]map[string]any{
+		"review_assigned":       {"ReviewerName": "R", "ConferenceName": "Conf", "Acronym": "C", "Number": 7, "Title": "T", "DueDate": formatDue(&due, "Europe/Istanbul"), "Link": "L1"},
+		"review_declined_chair": {"ReviewerName": "R", "Reason": "Too busy", "Acronym": "C", "Number": 7, "Title": "T", "Link": "L1"},
+		"review_reminder":       {"ReviewerName": "R", "ConferenceName": "Conf", "Acronym": "C", "Number": 7, "Title": "T", "DueDate": "", "Overdue": true, "Link": "L1"},
+	}
+	for name, data := range cases {
+		data["SiteName"], data["SiteURL"] = "LibreChair", "http://x"
+		subject, body, err := renderSystem(name, data)
+		if err != nil || !strings.Contains(subject, "#7") || strings.Contains(body, "<no value>") || !strings.Contains(body, "L1") {
+			t.Fatalf("%s: %q %q %v", name, subject, body, err)
+		}
+	}
+	_, body, _ := renderSystem("review_assigned", cases["review_assigned"])
+	if !strings.Contains(body, "Friday, 12 March 2027, 23:59 (Europe/Istanbul)") || !strings.Contains(body, "accept or decline") {
+		t.Fatalf("assigned body: %s", body)
+	}
+	subject, body, _ := renderSystem("review_reminder", cases["review_reminder"])
+	if !strings.Contains(subject, "overdue") || !strings.Contains(body, "is overdue") {
+		t.Fatalf("overdue reminder: %q %s", subject, body)
+	}
+	data := cases["review_reminder"]
+	data["Overdue"], data["DueDate"] = false, "Friday"
+	subject, body, _ = renderSystem("review_reminder", data)
+	if !strings.Contains(subject, "due soon") || !strings.Contains(body, "is due Friday") {
+		t.Fatalf("due soon reminder: %q %s", subject, body)
+	}
+	if _, body, _ := renderSystem("review_declined_chair", cases["review_declined_chair"]); !strings.Contains(body, "Too busy") {
+		t.Fatalf("declined body: %s", body)
+	}
+	if formatDue(nil, "UTC") != "" || formatDue(&due, "Not/AZone") != "Friday, 12 March 2027, 20:59 (UTC)" {
+		t.Fatal("formatDue")
 	}
 }
