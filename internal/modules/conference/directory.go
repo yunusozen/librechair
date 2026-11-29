@@ -66,3 +66,52 @@ func (s *Service) toInfo(ctx context.Context, c db.Conference) (confinfo.Confere
 	}
 	return info, nil
 }
+
+func (s *Service) CommitteeMembers(ctx context.Context, id uuid.UUID) ([]confinfo.Member, error) {
+	rows, err := s.q.ListMembers(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	topics, err := s.q.ListMemberTopics(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	byUser := map[uuid.UUID]*confinfo.Member{}
+	var order []uuid.UUID
+	for _, r := range rows {
+		m := byUser[r.UserID]
+		if m == nil {
+			m = &confinfo.Member{UserID: r.UserID, TopicIDs: []uuid.UUID{}}
+			byUser[r.UserID] = m
+			order = append(order, r.UserID)
+		}
+		switch r.Role {
+		case "chair":
+			m.IsChair = true
+		case "pc":
+			m.IsPC = true
+		}
+		if r.MaxReviews.Valid {
+			v := int(r.MaxReviews.Int16)
+			m.MaxReviews = &v
+		}
+	}
+	for _, t := range topics {
+		if m := byUser[t.UserID]; m != nil {
+			m.TopicIDs = append(m.TopicIDs, t.TopicID)
+		}
+	}
+	people, err := s.people.UsersByIDs(ctx, order)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]confinfo.Member, 0, len(order))
+	for _, uid := range order {
+		m := byUser[uid]
+		if p, ok := people[uid]; ok {
+			m.FirstName, m.LastName, m.Title, m.Email, m.Affiliation = p.FirstName, p.LastName, p.Title, p.Email, p.Affiliation
+		}
+		out = append(out, *m)
+	}
+	return out, nil
+}

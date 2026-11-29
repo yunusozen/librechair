@@ -403,6 +403,45 @@ func (q *Queries) ListFiles(ctx context.Context, submissionID uuid.UUID) ([]Subm
 	return items, nil
 }
 
+const listFilesForSubmissions = `-- name: ListFilesForSubmissions :many
+
+SELECT id, submission_id, kind, storage_key, original_name, content_type, size_bytes, sha256, version, uploaded_by, uploaded_at FROM submission_files WHERE submission_id = ANY($1::uuid[])
+ORDER BY submission_id, CASE kind WHEN 'paper' THEN 0 WHEN 'supplementary' THEN 1 ELSE 2 END, version DESC
+`
+
+// ---------- directory (read API for other modules) ----------
+func (q *Queries) ListFilesForSubmissions(ctx context.Context, submissionIds []uuid.UUID) ([]SubmissionFile, error) {
+	rows, err := q.db.Query(ctx, listFilesForSubmissions, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SubmissionFile{}
+	for rows.Next() {
+		var i SubmissionFile
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.Kind,
+			&i.StorageKey,
+			&i.OriginalName,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.Sha256,
+			&i.Version,
+			&i.UploadedBy,
+			&i.UploadedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMySubmissions = `-- name: ListMySubmissions :many
 SELECT s.id, s.conference_id, s.track_id, s.number, s.title, s.abstract, s.keywords, s.submitter_id, s.status, s.decision_note, s.decided_at, s.decision_notified_at, s.presented, s.presented_at, s.created_at, s.updated_at FROM submissions s
 WHERE s.submitter_id = $1::uuid
@@ -469,6 +508,30 @@ func (q *Queries) ListSubmissionTopicIDs(ctx context.Context, submissionID uuid.
 			return nil, err
 		}
 		items = append(items, topic_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTopicsForSubmissions = `-- name: ListTopicsForSubmissions :many
+SELECT submission_id, topic_id FROM submission_topics WHERE submission_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListTopicsForSubmissions(ctx context.Context, submissionIds []uuid.UUID) ([]SubmissionTopic, error) {
+	rows, err := q.db.Query(ctx, listTopicsForSubmissions, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SubmissionTopic{}
+	for rows.Next() {
+		var i SubmissionTopic
+		if err := rows.Scan(&i.SubmissionID, &i.TopicID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

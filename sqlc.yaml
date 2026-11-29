@@ -48,3 +48,10 @@ sql:
       go:
         <<: *gocfg
         out: internal/modules/submission/db
+  - engine: postgresql
+    schema: db/migrations
+    queries: internal/modules/review/queries.sql
+    gen:
+      go:
+        <<: *gocfg
+        out: internal/modules/review/db

@@ -68,4 +68,22 @@ type Directory interface {
 	BySlug(ctx context.Context, slug string) (Conference, error)
 	ByID(ctx context.Context, id uuid.UUID) (Conference, error)
 	ChairEmails(ctx context.Context, id uuid.UUID) ([]string, error)
+	// CommitteeMembers lists chairs and PC members with their expertise topics.
+	CommitteeMembers(ctx context.Context, id uuid.UUID) ([]Member, error)
 }
+
+// Member of a conference's program committee.
+type Member struct {
+	UserID      uuid.UUID
+	FirstName   string
+	LastName    string
+	Title       string
+	Email       string
+	Affiliation string
+	IsChair     bool
+	IsPC        bool // has the PC (reviewer) role
+	MaxReviews  *int // nil = no limit
+	TopicIDs    []uuid.UUID
+}
+
+func (m Member) FullName() string { return m.FirstName + " " + m.LastName }

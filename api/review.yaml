@@ -1,0 +1,782 @@
+openapi: 3.0.3
+info:
+  title: LibreChair Review API
+  version: 0.1.0
+  description: |
+    Bidding, conflicts of interest, reviewer assignment (manual and automatic), review forms,
+    PC discussion and reminders.
+    Reviewers = conference members with the PC role (chairs may also hold it). In double-blind conferences
+    reviewers never receive author names, emails, affiliations or original file names.
+    Conflicted reviewers cannot be assigned and cannot see the paper's reviews or discussion.
+tags:
+  - name: reviewer
+  - name: chair
+paths:
+  # ---------------- reviewer ----------------
+  /api/me/reviews:
+    get:
+      operationId: listMyReviewAssignments
+      tags: [reviewer]
+      summary: My review assignments across all conferences (excluding withdrawn papers), most urgent first.
+      responses:
+        '200':
+          description: Assignments
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RevAssignmentSummary' }
+        '401': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/home:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: getReviewerHome
+      tags: [reviewer]
+      summary: Reviewer area of one conference (PC members and chairs).
+      responses:
+        '200':
+          description: Reviewer home
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevHome' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/papers:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: listPapersForBidding
+      tags: [reviewer]
+      summary: All active (non-withdrawn) submissions with my bid and conflict state. Anonymised when double-blind.
+      responses:
+        '200':
+          description: Papers
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RevBidPaper' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/papers/{submissionId}/bid:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/SubmissionId' }
+    put:
+      operationId: setBid
+      tags: [reviewer]
+      summary: Set or clear my bid (only while bidding is open). preference null clears the bid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                preference: { allOf: [{ $ref: '#/components/schemas/RevPreference' }], nullable: true }
+      responses:
+        '204': { description: Saved }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/papers/{submissionId}/conflict:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/SubmissionId' }
+    put:
+      operationId: declareConflict
+      tags: [reviewer]
+      summary: |
+        Declare (or retract) my own conflict of interest. Declaring removes my pending/accepted assignment
+        for that paper (a submitted review blocks this: 409). Conflicts set by chairs or detected automatically
+        cannot be retracted here.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [conflict, reason]
+              properties:
+                conflict: { type: boolean }
+                reason: { type: string }
+      responses:
+        '204': { description: Saved }
+        '409': { $ref: '#/components/responses/Error' }
+
+  /api/review-assignments/{assignmentId}:
+    parameters: [{ $ref: '#/components/parameters/AssignmentId' }]
+    get:
+      operationId: getReviewWorkspace
+      tags: [reviewer]
+      summary: Everything the assigned reviewer needs to review one paper.
+      responses:
+        '200':
+          description: Workspace
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevWorkspace' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/review-assignments/{assignmentId}/respond:
+    parameters: [{ $ref: '#/components/parameters/AssignmentId' }]
+    post:
+      operationId: respondToAssignment
+      tags: [reviewer]
+      summary: Accept or decline a pending assignment. Declining notifies the chairs.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [accept, reason]
+              properties:
+                accept: { type: boolean }
+                reason: { type: string, description: Required when declining }
+      responses:
+        '200':
+          description: Updated assignment
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevAssignmentSummary' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/review-assignments/{assignmentId}/review:
+    parameters: [{ $ref: '#/components/parameters/AssignmentId' }]
+    put:
+      operationId: saveReview
+      tags: [reviewer]
+      summary: |
+        Save the review. submit=false stores a draft (no validation beyond ranges). submit=true validates
+        (overallScore, confidence and commentsToAuthors >= 50 chars required) and marks the review submitted;
+        a pending assignment becomes completed. Submitted reviews can still be edited while the conference
+        is in the open or review phase. Saving accepts a pending assignment implicitly.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RevReviewInput' }
+      responses:
+        '200':
+          description: Saved review
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevReview' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/review-assignments/{assignmentId}/files/{fileId}:
+    parameters:
+      - { $ref: '#/components/parameters/AssignmentId' }
+      - { name: fileId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: downloadReviewFile
+      tags: [reviewer]
+      summary: Paper file for the assigned reviewer, with a neutral name like ICAE2027APR_paper_12.pdf.
+      responses:
+        '200':
+          description: File
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/conferences/{slug}/review/papers/{submissionId}/discussion:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/SubmissionId' }
+    get:
+      operationId: listDiscussion
+      tags: [reviewer]
+      summary: PC discussion of a paper. Chairs, and reviewers assigned to the paper who have submitted their review.
+      responses:
+        '200':
+          description: Comments, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RevComment' }
+        '403': { $ref: '#/components/responses/Error' }
+    post:
+      operationId: postDiscussionComment
+      tags: [reviewer]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevComment' }
+        '403': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  # ---------------- chair ----------------
+  /api/conferences/{slug}/review/overview:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: chairReviewOverview
+      tags: [chair]
+      summary: Review progress per active submission.
+      responses:
+        '200':
+          description: Overview
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevOverview' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/assignment-data:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: chairAssignmentData
+      tags: [chair]
+      summary: Everything the assignment screen needs (reviewers, papers, bids, conflicts, assignments).
+      responses:
+        '200':
+          description: Data
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevAssignmentData' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/assignments:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: chairAssignReviewer
+      tags: [chair]
+      summary: Assign a reviewer (must have the PC role, not conflicted, paper not withdrawn). Emails the reviewer.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [submissionId, reviewerId]
+              properties:
+                submissionId: { type: string, format: uuid }
+                reviewerId: { type: string, format: uuid }
+                dueAt: { type: string, format: date-time, nullable: true, description: Defaults to the conference review deadline }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevAssignmentRef' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/auto-assign:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: chairAutoAssign
+      tags: [chair]
+      summary: |
+        Propose (dryRun=true) or create (dryRun=false) assignments so every active paper reaches the target
+        number of reviewers. Uses bids (eager > willing > pinch; "no" is never used), topic overlap between paper
+        and reviewer expertise, and balances load while respecting max reviews and conflicts. Existing
+        assignments are kept. Created assignments email the reviewers.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [dryRun]
+              properties:
+                dryRun: { type: boolean }
+                reviewersPerPaper: { type: integer, nullable: true, minimum: 1, maximum: 10, description: Defaults to the conference setting }
+      responses:
+        '200':
+          description: Proposal or result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevAutoAssignResult' }
+  /api/conferences/{slug}/review/conflicts:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    put:
+      operationId: chairSetConflict
+      tags: [chair]
+      summary: Set or remove a conflict for any PC member. Setting one removes an unsubmitted assignment (409 if a review was submitted).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [submissionId, userId, conflict, reason]
+              properties:
+                submissionId: { type: string, format: uuid }
+                userId: { type: string, format: uuid }
+                conflict: { type: boolean }
+                reason: { type: string }
+      responses:
+        '204': { description: Saved }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/review/papers/{submissionId}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/SubmissionId' }
+    get:
+      operationId: chairPaperReviews
+      tags: [chair]
+      summary: Chair view of one paper - all assignments, full reviews (including confidential comments) and score summary.
+      responses:
+        '200':
+          description: Paper reviews
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RevChairPaper' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/review-assignments/{assignmentId}/manage:
+    parameters: [{ $ref: '#/components/parameters/AssignmentId' }]
+    delete:
+      operationId: chairUnassign
+      tags: [chair]
+      summary: Remove an assignment. 409 if the review was submitted (unless force=true, which deletes the review too).
+      parameters:
+        - name: force
+          in: query
+          required: false
+          schema: { type: boolean }
+      responses:
+        '204': { description: Removed }
+        '409': { $ref: '#/components/responses/Error' }
+    patch:
+      operationId: chairUpdateAssignment
+      tags: [chair]
+      summary: Change the due date of one assignment.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                dueAt: { type: string, format: date-time, nullable: true }
+      responses:
+        '204': { description: Saved }
+  /api/review-assignments/{assignmentId}/remind:
+    parameters: [{ $ref: '#/components/parameters/AssignmentId' }]
+    post:
+      operationId: chairRemindReviewer
+      tags: [chair]
+      summary: Send a reminder email now (unsubmitted reviews only).
+      responses:
+        '204': { description: Sent }
+        '409': { $ref: '#/components/responses/Error' }
+
+components:
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string }
+    SubmissionId:
+      name: submissionId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    AssignmentId:
+      name: assignmentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+
+    RevPreference:
+      type: string
+      enum: [eager, willing, pinch, 'no']
+    RevAssignmentStatus:
+      type: string
+      enum: [pending, accepted, declined, completed]
+    RevReviewState:
+      type: string
+      enum: [none, draft, submitted]
+    RevNamed:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    RevAuthor:
+      type: object
+      required: [name, affiliation, country]
+      properties:
+        name: { type: string }
+        affiliation: { type: string }
+        country: { type: string }
+
+    RevPaper:
+      type: object
+      description: A paper as reviewers see it. authors is null when the conference is double-blind.
+      required: [submissionId, number, title, abstract, keywords, topics, status]
+      properties:
+        submissionId: { type: string, format: uuid }
+        number: { type: integer }
+        title: { type: string }
+        abstract: { type: string }
+        keywords:
+          type: array
+          items: { type: string }
+        track: { allOf: [{ $ref: '#/components/schemas/RevNamed' }], nullable: true }
+        topics:
+          type: array
+          items: { $ref: '#/components/schemas/RevNamed' }
+        status: { type: string }
+        authors:
+          type: array
+          nullable: true
+          items: { $ref: '#/components/schemas/RevAuthor' }
+
+    RevBidPaper:
+      allOf:
+        - $ref: '#/components/schemas/RevPaper'
+        - type: object
+          required: [conflict, conflictEditable, assigned]
+          properties:
+            myBid: { allOf: [{ $ref: '#/components/schemas/RevPreference' }], nullable: true }
+            conflict: { type: boolean }
+            conflictEditable: { type: boolean, description: False for chair-set or automatic conflicts }
+            conflictReason: { type: string, nullable: true }
+            assigned: { type: boolean, description: I am assigned to this paper }
+
+    RevAssignmentSummary:
+      type: object
+      required: [id, conferenceSlug, conferenceAcronym, submissionId, number, title, status, reviewStatus, assignedAt]
+      properties:
+        id: { type: string, format: uuid }
+        conferenceSlug: { type: string }
+        conferenceAcronym: { type: string }
+        timezone: { type: string }
+        submissionId: { type: string, format: uuid }
+        number: { type: integer }
+        title: { type: string }
+        status: { $ref: '#/components/schemas/RevAssignmentStatus' }
+        reviewStatus: { $ref: '#/components/schemas/RevReviewState' }
+        dueAt: { type: string, format: date-time, nullable: true, description: Assignment due date or the conference review deadline }
+        assignedAt: { type: string, format: date-time }
+
+    RevHome:
+      type: object
+      required: [conferenceId, slug, acronym, name, status, timezone, blindReview, biddingOpen, isChair, assignments, stats]
+      properties:
+        conferenceId: { type: string, format: uuid }
+        slug: { type: string }
+        acronym: { type: string }
+        name: { type: string }
+        status: { type: string }
+        timezone: { type: string }
+        reviewDeadline: { type: string, format: date-time, nullable: true }
+        blindReview: { type: string, enum: [single, double] }
+        biddingOpen: { type: boolean }
+        isChair: { type: boolean }
+        assignments:
+          type: array
+          items: { $ref: '#/components/schemas/RevAssignmentSummary' }
+        stats:
+          type: object
+          required: [assigned, submitted, pending]
+          properties:
+            assigned: { type: integer }
+            submitted: { type: integer }
+            pending: { type: integer, description: Awaiting my accept/decline }
+
+    RevScores:
+      type: object
+      properties:
+        overallScore: { type: integer, minimum: -3, maximum: 3, nullable: true }
+        confidence: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        originality: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        technicalQuality: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        clarity: { type: integer, minimum: 1, maximum: 5, nullable: true }
+        relevance: { type: integer, minimum: 1, maximum: 5, nullable: true }
+
+    RevReviewInput:
+      allOf:
+        - $ref: '#/components/schemas/RevScores'
+        - type: object
+          required: [summary, strengths, weaknesses, commentsToAuthors, confidentialComments, aiDraftUsed, submit]
+          properties:
+            summary: { type: string }
+            strengths: { type: string }
+            weaknesses: { type: string }
+            commentsToAuthors: { type: string }
+            confidentialComments: { type: string, description: Only chairs (and other reviewers when allowed) see this }
+            aiDraftUsed: { type: boolean, description: The reviewer started from the AI draft }
+            submit: { type: boolean }
+
+    RevReview:
+      allOf:
+        - $ref: '#/components/schemas/RevScores'
+        - type: object
+          required: [summary, strengths, weaknesses, commentsToAuthors, confidentialComments, aiDraftUsed, status, updatedAt]
+          properties:
+            summary: { type: string }
+            strengths: { type: string }
+            weaknesses: { type: string }
+            commentsToAuthors: { type: string }
+            confidentialComments: { type: string }
+            aiDraftUsed: { type: boolean }
+            status: { type: string, enum: [draft, submitted] }
+            submittedAt: { type: string, format: date-time, nullable: true }
+            updatedAt: { type: string, format: date-time }
+
+    RevOtherReview:
+      type: object
+      description: Another reviewer's submitted review. reviewerName is "Reviewer N" unless the viewer is a chair.
+      required: [reviewerLabel, review]
+      properties:
+        reviewerLabel: { type: string }
+        review: { $ref: '#/components/schemas/RevReview' }
+
+    RevFile:
+      type: object
+      required: [id, kind, version, sizeBytes, uploadedAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [paper, supplementary, camera_ready] }
+        version: { type: integer }
+        sizeBytes: { type: integer, format: int64 }
+        uploadedAt: { type: string, format: date-time }
+
+    RevWorkspace:
+      type: object
+      required: [assignment, conferenceSlug, conferenceAcronym, conferenceName, timezone, blindReview, paper, files, canEdit, otherReviews, canDiscuss]
+      properties:
+        assignment: { $ref: '#/components/schemas/RevAssignmentSummary' }
+        conferenceSlug: { type: string }
+        conferenceAcronym: { type: string }
+        conferenceName: { type: string }
+        timezone: { type: string }
+        blindReview: { type: string, enum: [single, double] }
+        paper: { $ref: '#/components/schemas/RevPaper' }
+        files:
+          type: array
+          description: Current paper and supplementary files (latest version of each kind)
+          items: { $ref: '#/components/schemas/RevFile' }
+        review: { allOf: [{ $ref: '#/components/schemas/RevReview' }], nullable: true }
+        canEdit: { type: boolean, description: The review can be saved now }
+        otherReviews:
+          type: array
+          description: Visible only after my own review is submitted and if the conference allows it
+          items: { $ref: '#/components/schemas/RevOtherReview' }
+        canDiscuss: { type: boolean }
+        reviewerInstructions: { type: string, description: Optional guidance from the chairs (conference description excerpt or future setting) }
+
+    RevComment:
+      type: object
+      required: [id, authorLabel, isMine, body, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        authorLabel: { type: string, description: '"Chair", "Reviewer N" or the full name for chairs viewing' }
+        isMine: { type: boolean }
+        body: { type: string }
+        createdAt: { type: string, format: date-time }
+
+    RevReviewerChip:
+      type: object
+      required: [assignmentId, reviewerId, name, status, reviewStatus]
+      properties:
+        assignmentId: { type: string, format: uuid }
+        reviewerId: { type: string, format: uuid }
+        name: { type: string }
+        status: { $ref: '#/components/schemas/RevAssignmentStatus' }
+        reviewStatus: { $ref: '#/components/schemas/RevReviewState' }
+        overallScore: { type: integer, nullable: true }
+        confidence: { type: integer, nullable: true }
+        dueAt: { type: string, format: date-time, nullable: true }
+        overdue: { type: boolean }
+        reminderCount: { type: integer }
+
+    RevOverviewRow:
+      type: object
+      required: [submissionId, number, title, status, reviewers, submittedCount, targetCount, conflictCount]
+      properties:
+        submissionId: { type: string, format: uuid }
+        number: { type: integer }
+        title: { type: string }
+        status: { type: string }
+        reviewers:
+          type: array
+          items: { $ref: '#/components/schemas/RevReviewerChip' }
+        submittedCount: { type: integer }
+        targetCount: { type: integer }
+        averageScore: { type: number, nullable: true, description: Mean overall score of submitted reviews }
+        weightedScore: { type: number, nullable: true, description: Confidence-weighted mean }
+        scoreSpread: { type: number, nullable: true, description: Max minus min overall score }
+        conflictCount: { type: integer }
+
+    RevOverview:
+      type: object
+      required: [timezone, reviewersPerPaper, rows, totals]
+      properties:
+        timezone: { type: string }
+        reviewDeadline: { type: string, format: date-time, nullable: true }
+        reviewersPerPaper: { type: integer }
+        rows:
+          type: array
+          items: { $ref: '#/components/schemas/RevOverviewRow' }
+        totals:
+          type: object
+          required: [papers, fullyAssigned, assignments, submittedReviews, overdue]
+          properties:
+            papers: { type: integer }
+            fullyAssigned: { type: integer }
+            assignments: { type: integer }
+            submittedReviews: { type: integer }
+            overdue: { type: integer }
+
+    RevReviewerInfo:
+      type: object
+      required: [userId, name, affiliation, isChair, load, topicIds]
+      properties:
+        userId: { type: string, format: uuid }
+        name: { type: string }
+        affiliation: { type: string }
+        isChair: { type: boolean }
+        load: { type: integer, description: Current number of non-declined assignments }
+        maxReviews: { type: integer, nullable: true }
+        topicIds:
+          type: array
+          items: { type: string, format: uuid }
+
+    RevAssignmentRef:
+      type: object
+      required: [id, submissionId, reviewerId, status, reviewStatus]
+      properties:
+        id: { type: string, format: uuid }
+        submissionId: { type: string, format: uuid }
+        reviewerId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/RevAssignmentStatus' }
+        reviewStatus: { $ref: '#/components/schemas/RevReviewState' }
+
+    RevAssignmentData:
+      type: object
+      required: [reviewersPerPaper, topics, reviewers, papers, bids, conflicts, assignments]
+      properties:
+        reviewersPerPaper: { type: integer }
+        topics:
+          type: array
+          items: { $ref: '#/components/schemas/RevNamed' }
+        reviewers:
+          type: array
+          items: { $ref: '#/components/schemas/RevReviewerInfo' }
+        papers:
+          type: array
+          items:
+            type: object
+            required: [submissionId, number, title, topicIds, authorNames]
+            properties:
+              submissionId: { type: string, format: uuid }
+              number: { type: integer }
+              title: { type: string }
+              topicIds:
+                type: array
+                items: { type: string, format: uuid }
+              authorNames: { type: string, description: Chairs always see authors }
+        bids:
+          type: array
+          items:
+            type: object
+            required: [submissionId, reviewerId, preference]
+            properties:
+              submissionId: { type: string, format: uuid }
+              reviewerId: { type: string, format: uuid }
+              preference: { $ref: '#/components/schemas/RevPreference' }
+        conflicts:
+          type: array
+          items:
+            type: object
+            required: [submissionId, userId, source, reason]
+            properties:
+              submissionId: { type: string, format: uuid }
+              userId: { type: string, format: uuid }
+              source: { type: string, enum: [author, reviewer, chair, auto] }
+              reason: { type: string }
+        assignments:
+          type: array
+          items: { $ref: '#/components/schemas/RevAssignmentRef' }
+
+    RevAutoAssignResult:
+      type: object
+      required: [created, proposals, unfilled]
+      properties:
+        created: { type: boolean, description: False for a dry run }
+        proposals:
+          type: array
+          items:
+            type: object
+            required: [submissionId, number, title, reviewerId, reviewerName, reason]
+            properties:
+              submissionId: { type: string, format: uuid }
+              number: { type: integer }
+              title: { type: string }
+              reviewerId: { type: string, format: uuid }
+              reviewerName: { type: string }
+              reason: { type: string, description: 'e.g. "eager bid, 2 matching topics"' }
+        unfilled:
+          type: array
+          description: Papers that could not reach the target (not enough eligible reviewers)
+          items:
+            type: object
+            required: [submissionId, number, missing]
+            properties:
+              submissionId: { type: string, format: uuid }
+              number: { type: integer }
+              missing: { type: integer }
+
+    RevChairPaper:
+      type: object
+      required: [paper, authorNames, timezone, assignments, conflicts, summary]
+      properties:
+        paper: { $ref: '#/components/schemas/RevPaper' }
+        authorNames: { type: string }
+        timezone: { type: string }
+        assignments:
+          type: array
+          items:
+            type: object
+            required: [chip]
+            properties:
+              chip: { $ref: '#/components/schemas/RevReviewerChip' }
+              declineReason: { type: string, nullable: true }
+              review: { allOf: [{ $ref: '#/components/schemas/RevReview' }], nullable: true }
+        conflicts:
+          type: array
+          items:
+            type: object
+            required: [userId, name, source, reason]
+            properties:
+              userId: { type: string, format: uuid }
+              name: { type: string }
+              source: { type: string }
+              reason: { type: string }
+        summary:
+          type: object
+          required: [submittedCount]
+          properties:
+            submittedCount: { type: integer }
+            averageScore: { type: number, nullable: true }
+            weightedScore: { type: number, nullable: true }
+            scoreSpread: { type: number, nullable: true }

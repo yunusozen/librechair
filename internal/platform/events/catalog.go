@@ -1,6 +1,10 @@
 package events
 
-import "github.com/google/uuid"
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
 
 // Event catalog: the contract between modules. Add new events here (lead-architect owns this file).
 
@@ -161,3 +165,63 @@ type PaperUploaded struct {
 }
 
 func (PaperUploaded) EventType() string { return "submission.paper_uploaded" }
+
+// --- review module ---
+
+// ReviewerAssigned: review -> notification (assignment email with link to the review workspace).
+type ReviewerAssigned struct {
+	AssignmentID   uuid.UUID  `json:"assignmentId"`
+	ConferenceID   uuid.UUID  `json:"conferenceId"`
+	ConferenceName string     `json:"conferenceName"`
+	Acronym        string     `json:"acronym"`
+	Timezone       string     `json:"timezone"`
+	Number         int        `json:"number"`
+	Title          string     `json:"title"`
+	ReviewerEmail  string     `json:"reviewerEmail"`
+	ReviewerName   string     `json:"reviewerName"`
+	DueAt          *time.Time `json:"dueAt"`
+}
+
+func (ReviewerAssigned) EventType() string { return "review.assigned" }
+
+// ReviewAssignmentDeclined: review -> notification (tell chairs).
+type ReviewAssignmentDeclined struct {
+	AssignmentID uuid.UUID `json:"assignmentId"`
+	ConferenceID uuid.UUID `json:"conferenceId"`
+	Slug         string    `json:"slug"`
+	Acronym      string    `json:"acronym"`
+	Number       int       `json:"number"`
+	Title        string    `json:"title"`
+	ReviewerName string    `json:"reviewerName"`
+	Reason       string    `json:"reason"`
+	ChairEmails  []string  `json:"chairEmails"`
+}
+
+func (ReviewAssignmentDeclined) EventType() string { return "review.assignment_declined" }
+
+// ReviewReminderDue: review -> notification (automatic or manual reminder to a reviewer).
+type ReviewReminderDue struct {
+	AssignmentID   uuid.UUID  `json:"assignmentId"`
+	ConferenceID   uuid.UUID  `json:"conferenceId"`
+	ConferenceName string     `json:"conferenceName"`
+	Acronym        string     `json:"acronym"`
+	Timezone       string     `json:"timezone"`
+	Number         int        `json:"number"`
+	Title          string     `json:"title"`
+	ReviewerEmail  string     `json:"reviewerEmail"`
+	ReviewerName   string     `json:"reviewerName"`
+	DueAt          *time.Time `json:"dueAt"`
+	Overdue        bool       `json:"overdue"`
+}
+
+func (ReviewReminderDue) EventType() string { return "review.reminder_due" }
+
+// ReviewSubmitted: review -> (future: AI quality check, chair digest).
+type ReviewSubmitted struct {
+	AssignmentID uuid.UUID `json:"assignmentId"`
+	SubmissionID uuid.UUID `json:"submissionId"`
+	ConferenceID uuid.UUID `json:"conferenceId"`
+	ReviewerID   uuid.UUID `json:"reviewerId"`
+}
+
+func (ReviewSubmitted) EventType() string { return "review.submitted" }

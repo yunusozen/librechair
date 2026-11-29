@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-MODULES := identity conference submission
+MODULES := identity conference submission review
 PG_BIN := /opt/homebrew/opt/postgresql@17/bin
 
 .PHONY: gen gen-sql gen-api migrate run worker test vet check web-install web-dev web-build createadmin

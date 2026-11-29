@@ -89,3 +89,12 @@ SELECT * FROM submission_files WHERE id = $1 AND submission_id = $2;
 
 -- name: SubmissionsWithPaper :many
 SELECT DISTINCT submission_id FROM submission_files WHERE kind = 'paper' AND submission_id = ANY(@submission_ids::uuid[]);
+
+-- ---------- directory (read API for other modules) ----------
+
+-- name: ListFilesForSubmissions :many
+SELECT * FROM submission_files WHERE submission_id = ANY(@submission_ids::uuid[])
+ORDER BY submission_id, CASE kind WHEN 'paper' THEN 0 WHEN 'supplementary' THEN 1 ELSE 2 END, version DESC;
+
+-- name: ListTopicsForSubmissions :many
+SELECT submission_id, topic_id FROM submission_topics WHERE submission_id = ANY(@submission_ids::uuid[]);

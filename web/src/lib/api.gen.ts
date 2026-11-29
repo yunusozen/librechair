@@ -744,6 +744,366 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My review assignments across all conferences (excluding withdrawn papers), most urgent first. */
+        get: operations["listMyReviewAssignments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Reviewer area of one conference (PC members and chairs). */
+        get: operations["getReviewerHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/papers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** All active (non-withdrawn) submissions with my bid and conflict state. Anonymised when double-blind. */
+        get: operations["listPapersForBidding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/papers/{submissionId}/bid": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or clear my bid (only while bidding is open). preference null clears the bid. */
+        put: operations["setBid"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/papers/{submissionId}/conflict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Declare (or retract) my own conflict of interest. Declaring removes my pending/accepted assignment
+         *     for that paper (a submitted review blocks this: 409). Conflicts set by chairs or detected automatically
+         *     cannot be retracted here.
+         */
+        put: operations["declareConflict"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-assignments/{assignmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        /** Everything the assigned reviewer needs to review one paper. */
+        get: operations["getReviewWorkspace"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-assignments/{assignmentId}/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept or decline a pending assignment. Declining notifies the chairs. */
+        post: operations["respondToAssignment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-assignments/{assignmentId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save the review. submit=false stores a draft (no validation beyond ranges). submit=true validates
+         *     (overallScore, confidence and commentsToAuthors >= 50 chars required) and marks the review submitted;
+         *     a pending assignment becomes completed. Submitted reviews can still be edited while the conference
+         *     is in the open or review phase. Saving accepts a pending assignment implicitly.
+         */
+        put: operations["saveReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-assignments/{assignmentId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        /** Paper file for the assigned reviewer, with a neutral name like ICAE2027APR_paper_12.pdf. */
+        get: operations["downloadReviewFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/papers/{submissionId}/discussion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        /** PC discussion of a paper. Chairs, and reviewers assigned to the paper who have submitted their review. */
+        get: operations["listDiscussion"];
+        put?: never;
+        post: operations["postDiscussionComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Review progress per active submission. */
+        get: operations["chairReviewOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/assignment-data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Everything the assignment screen needs (reviewers, papers, bids, conflicts, assignments). */
+        get: operations["chairAssignmentData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Assign a reviewer (must have the PC role, not conflicted, paper not withdrawn). Emails the reviewer. */
+        post: operations["chairAssignReviewer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/auto-assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Propose (dryRun=true) or create (dryRun=false) assignments so every active paper reaches the target
+         *     number of reviewers. Uses bids (eager > willing > pinch; "no" is never used), topic overlap between paper
+         *     and reviewer expertise, and balances load while respecting max reviews and conflicts. Existing
+         *     assignments are kept. Created assignments email the reviewers.
+         */
+        post: operations["chairAutoAssign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Set or remove a conflict for any PC member. Setting one removes an unsubmitted assignment (409 if a review was submitted). */
+        put: operations["chairSetConflict"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/review/papers/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        /** Chair view of one paper - all assignments, full reviews (including confidential comments) and score summary. */
+        get: operations["chairPaperReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review-assignments/{assignmentId}/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an assignment. 409 if the review was submitted (unless force=true, which deletes the review too). */
+        delete: operations["chairUnassign"];
+        options?: never;
+        head?: never;
+        /** Change the due date of one assignment. */
+        patch: operations["chairUpdateAssignment"];
+        trace?: never;
+    };
+    "/api/review-assignments/{assignmentId}/remind": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a reminder email now (unsubmitted reviews only). */
+        post: operations["chairRemindReviewer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1171,6 +1531,308 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        /** @enum {string} */
+        RevPreference: "eager" | "willing" | "pinch" | "no";
+        /** @enum {string} */
+        RevAssignmentStatus: "pending" | "accepted" | "declined" | "completed";
+        /** @enum {string} */
+        RevReviewState: "none" | "draft" | "submitted";
+        RevNamed: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        RevAuthor: {
+            name: string;
+            affiliation: string;
+            country: string;
+        };
+        /** @description A paper as reviewers see it. authors is null when the conference is double-blind. */
+        RevPaper: {
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            abstract: string;
+            keywords: string[];
+            track?: components["schemas"]["RevNamed"] | null;
+            topics: components["schemas"]["RevNamed"][];
+            status: string;
+            authors?: components["schemas"]["RevAuthor"][] | null;
+        };
+        RevBidPaper: components["schemas"]["RevPaper"] & {
+            myBid?: components["schemas"]["RevPreference"] | null;
+            conflict: boolean;
+            /** @description False for chair-set or automatic conflicts */
+            conflictEditable: boolean;
+            conflictReason?: string | null;
+            /** @description I am assigned to this paper */
+            assigned: boolean;
+        };
+        RevAssignmentSummary: {
+            /** Format: uuid */
+            id: string;
+            conferenceSlug: string;
+            conferenceAcronym: string;
+            timezone?: string;
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            status: components["schemas"]["RevAssignmentStatus"];
+            reviewStatus: components["schemas"]["RevReviewState"];
+            /**
+             * Format: date-time
+             * @description Assignment due date or the conference review deadline
+             */
+            dueAt?: string | null;
+            /** Format: date-time */
+            assignedAt: string;
+        };
+        RevHome: {
+            /** Format: uuid */
+            conferenceId: string;
+            slug: string;
+            acronym: string;
+            name: string;
+            status: string;
+            timezone: string;
+            /** Format: date-time */
+            reviewDeadline?: string | null;
+            /** @enum {string} */
+            blindReview: "single" | "double";
+            biddingOpen: boolean;
+            isChair: boolean;
+            assignments: components["schemas"]["RevAssignmentSummary"][];
+            stats: {
+                assigned: number;
+                submitted: number;
+                /** @description Awaiting my accept/decline */
+                pending: number;
+            };
+        };
+        RevScores: {
+            overallScore?: number | null;
+            confidence?: number | null;
+            originality?: number | null;
+            technicalQuality?: number | null;
+            clarity?: number | null;
+            relevance?: number | null;
+        };
+        RevReviewInput: components["schemas"]["RevScores"] & {
+            summary: string;
+            strengths: string;
+            weaknesses: string;
+            commentsToAuthors: string;
+            /** @description Only chairs (and other reviewers when allowed) see this */
+            confidentialComments: string;
+            /** @description The reviewer started from the AI draft */
+            aiDraftUsed: boolean;
+            submit: boolean;
+        };
+        RevReview: components["schemas"]["RevScores"] & {
+            summary: string;
+            strengths: string;
+            weaknesses: string;
+            commentsToAuthors: string;
+            confidentialComments: string;
+            aiDraftUsed: boolean;
+            /** @enum {string} */
+            status: "draft" | "submitted";
+            /** Format: date-time */
+            submittedAt?: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        /** @description Another reviewer's submitted review. reviewerName is "Reviewer N" unless the viewer is a chair. */
+        RevOtherReview: {
+            reviewerLabel: string;
+            review: components["schemas"]["RevReview"];
+        };
+        RevFile: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            kind: "paper" | "supplementary" | "camera_ready";
+            version: number;
+            /** Format: int64 */
+            sizeBytes: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
+        RevWorkspace: {
+            assignment: components["schemas"]["RevAssignmentSummary"];
+            conferenceSlug: string;
+            conferenceAcronym: string;
+            conferenceName: string;
+            timezone: string;
+            /** @enum {string} */
+            blindReview: "single" | "double";
+            paper: components["schemas"]["RevPaper"];
+            /** @description Current paper and supplementary files (latest version of each kind) */
+            files: components["schemas"]["RevFile"][];
+            review?: components["schemas"]["RevReview"] | null;
+            /** @description The review can be saved now */
+            canEdit: boolean;
+            /** @description Visible only after my own review is submitted and if the conference allows it */
+            otherReviews: components["schemas"]["RevOtherReview"][];
+            canDiscuss: boolean;
+            /** @description Optional guidance from the chairs (conference description excerpt or future setting) */
+            reviewerInstructions?: string;
+        };
+        RevComment: {
+            /** Format: uuid */
+            id: string;
+            /** @description "Chair", "Reviewer N" or the full name for chairs viewing */
+            authorLabel: string;
+            isMine: boolean;
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        RevReviewerChip: {
+            /** Format: uuid */
+            assignmentId: string;
+            /** Format: uuid */
+            reviewerId: string;
+            name: string;
+            status: components["schemas"]["RevAssignmentStatus"];
+            reviewStatus: components["schemas"]["RevReviewState"];
+            overallScore?: number | null;
+            confidence?: number | null;
+            /** Format: date-time */
+            dueAt?: string | null;
+            overdue?: boolean;
+            reminderCount?: number;
+        };
+        RevOverviewRow: {
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            status: string;
+            reviewers: components["schemas"]["RevReviewerChip"][];
+            submittedCount: number;
+            targetCount: number;
+            /** @description Mean overall score of submitted reviews */
+            averageScore?: number | null;
+            /** @description Confidence-weighted mean */
+            weightedScore?: number | null;
+            /** @description Max minus min overall score */
+            scoreSpread?: number | null;
+            conflictCount: number;
+        };
+        RevOverview: {
+            timezone: string;
+            /** Format: date-time */
+            reviewDeadline?: string | null;
+            reviewersPerPaper: number;
+            rows: components["schemas"]["RevOverviewRow"][];
+            totals: {
+                papers: number;
+                fullyAssigned: number;
+                assignments: number;
+                submittedReviews: number;
+                overdue: number;
+            };
+        };
+        RevReviewerInfo: {
+            /** Format: uuid */
+            userId: string;
+            name: string;
+            affiliation: string;
+            isChair: boolean;
+            /** @description Current number of non-declined assignments */
+            load: number;
+            maxReviews?: number | null;
+            topicIds: string[];
+        };
+        RevAssignmentRef: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            submissionId: string;
+            /** Format: uuid */
+            reviewerId: string;
+            status: components["schemas"]["RevAssignmentStatus"];
+            reviewStatus: components["schemas"]["RevReviewState"];
+        };
+        RevAssignmentData: {
+            reviewersPerPaper: number;
+            topics: components["schemas"]["RevNamed"][];
+            reviewers: components["schemas"]["RevReviewerInfo"][];
+            papers: {
+                /** Format: uuid */
+                submissionId: string;
+                number: number;
+                title: string;
+                topicIds: string[];
+                /** @description Chairs always see authors */
+                authorNames: string;
+            }[];
+            bids: {
+                /** Format: uuid */
+                submissionId: string;
+                /** Format: uuid */
+                reviewerId: string;
+                preference: components["schemas"]["RevPreference"];
+            }[];
+            conflicts: {
+                /** Format: uuid */
+                submissionId: string;
+                /** Format: uuid */
+                userId: string;
+                /** @enum {string} */
+                source: "author" | "reviewer" | "chair" | "auto";
+                reason: string;
+            }[];
+            assignments: components["schemas"]["RevAssignmentRef"][];
+        };
+        RevAutoAssignResult: {
+            /** @description False for a dry run */
+            created: boolean;
+            proposals: {
+                /** Format: uuid */
+                submissionId: string;
+                number: number;
+                title: string;
+                /** Format: uuid */
+                reviewerId: string;
+                reviewerName: string;
+                /** @description e.g. "eager bid, 2 matching topics" */
+                reason: string;
+            }[];
+            /** @description Papers that could not reach the target (not enough eligible reviewers) */
+            unfilled: {
+                /** Format: uuid */
+                submissionId: string;
+                number: number;
+                missing: number;
+            }[];
+        };
+        RevChairPaper: {
+            paper: components["schemas"]["RevPaper"];
+            authorNames: string;
+            timezone: string;
+            assignments: {
+                chip: components["schemas"]["RevReviewerChip"];
+                declineReason?: string | null;
+                review?: components["schemas"]["RevReview"] | null;
+            }[];
+            conflicts: {
+                /** Format: uuid */
+                userId: string;
+                name: string;
+                source: string;
+                reason: string;
+            }[];
+            summary: {
+                submittedCount: number;
+                averageScore?: number | null;
+                weightedScore?: number | null;
+                scoreSpread?: number | null;
+            };
+        };
     };
     responses: {
         /** @description Error */
@@ -1189,6 +1851,7 @@ export interface components {
         InvitationId: string;
         Token: string;
         SubmissionId: string;
+        AssignmentId: string;
     };
     requestBodies: never;
     headers: never;
@@ -2305,6 +2968,533 @@ export interface operations {
                 };
             };
             404: components["responses"]["Error"];
+        };
+    };
+    listMyReviewAssignments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Assignments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevAssignmentSummary"][];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getReviewerHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviewer home */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevHome"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    listPapersForBidding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Papers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevBidPaper"][];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    setBid: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    preference?: components["schemas"]["RevPreference"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    declareConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    conflict: boolean;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    getReviewWorkspace: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Workspace */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevWorkspace"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    respondToAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    accept: boolean;
+                    /** @description Required when declining */
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated assignment */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevAssignmentSummary"];
+                };
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    saveReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Saved review */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevReview"];
+                };
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    downloadReviewFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listDiscussion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comments, oldest first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevComment"][];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    postDiscussionComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    body: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevComment"];
+                };
+            };
+            403: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    chairReviewOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Overview */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevOverview"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    chairAssignmentData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Data */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevAssignmentData"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    chairAssignReviewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    submissionId: string;
+                    /** Format: uuid */
+                    reviewerId: string;
+                    /**
+                     * Format: date-time
+                     * @description Defaults to the conference review deadline
+                     */
+                    dueAt?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevAssignmentRef"];
+                };
+            };
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    chairAutoAssign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    dryRun: boolean;
+                    /** @description Defaults to the conference setting */
+                    reviewersPerPaper?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Proposal or result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevAutoAssignResult"];
+                };
+            };
+        };
+    };
+    chairSetConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    submissionId: string;
+                    /** Format: uuid */
+                    userId: string;
+                    conflict: boolean;
+                    reason: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    chairPaperReviews: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paper reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevChairPaper"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    chairUnassign: {
+        parameters: {
+            query?: {
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    chairUpdateAssignment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: date-time */
+                    dueAt?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    chairRemindReviewer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignmentId: components["parameters"]["AssignmentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sent */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
         };
     };
 }
