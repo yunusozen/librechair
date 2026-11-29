@@ -1,0 +1,10 @@
+.git
+.env
+var/
+web/node_modules/
+web/dist/
+**/*.test
+.claude/
+docs/
+*.md
+!README.md

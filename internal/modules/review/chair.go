@@ -26,6 +26,20 @@ func (ca confAccess) conflicted(d *confData, sub subinfo.Submission) bool {
 	return ok
 }
 
+// requireUnconflicted refuses (403 conflict, as the paper view does) a chair conflicted with sub
+// (author/submitter or stored conflict of any source). Checked before anything about the paper's
+// reviewers is revealed or changed, so assignment endpoints are no oracle for who reviews it.
+func (s *Service) requireUnconflicted(ctx context.Context, u *auth.User, sub subinfo.Submission) error {
+	stored, err := s.storedConflicts(ctx, s.q, sub.ID)
+	if err != nil {
+		return err
+	}
+	if _, ok := conflictOf(sub, u.ID, u.Email, stored); ok {
+		return errChairConflict
+	}
+	return nil
+}
+
 func (s *Service) chip(d *confData, a db.ReviewAssignment, names map[uuid.UUID]string) RevReviewerChip {
 	r := d.review(a)
 	due := effectiveDue(a, d.conf)
@@ -92,6 +106,13 @@ func (s *Service) Overview(ctx context.Context, slug string) (RevOverview, error
 	for _, sub := range d.subs {
 		row := RevOverviewRow{SubmissionId: sub.ID, Number: sub.Number, Title: sub.Title, Status: sub.Status, Reviewers: []RevReviewerChip{},
 			TargetCount: ca.conf.ReviewersPerPaper, ConflictCount: conflictCount(d, sub, ca.members)}
+		if ca.conflicted(d, sub) {
+			// Own/conflicted paper: no reviewers, scores or review counts, the notified status only,
+			// and no contribution to the totals (they would reveal the row by subtraction).
+			row.Status = pcStatus(sub)
+			out.Rows = append(out.Rows, row)
+			continue
+		}
 		active := 0
 		for _, a := range d.assignments[sub.ID] {
 			c := s.chip(d, a, names)
@@ -109,9 +130,6 @@ func (s *Service) Overview(ctx context.Context, slug string) (RevOverview, error
 		out.Totals.SubmittedReviews += row.SubmittedCount
 		if active >= ca.conf.ReviewersPerPaper {
 			out.Totals.FullyAssigned++
-		}
-		if ca.conflicted(d, sub) {
-			row.Reviewers, row.AverageScore, row.WeightedScore, row.ScoreSpread = []RevReviewerChip{}, nil, nil, nil
 		}
 		out.Rows = append(out.Rows, row)
 	}
@@ -230,9 +248,15 @@ func (s *Service) Assign(ctx context.Context, slug string, subID, reviewerID uui
 	if err != nil {
 		return RevAssignmentRef{}, err
 	}
-	sub, err := s.activePaper(ctx, ca.conf, subID)
+	sub, err := s.submissionIn(ctx, ca.conf, subID)
 	if err != nil {
 		return RevAssignmentRef{}, err
+	}
+	if err := s.requireUnconflicted(ctx, ca.user, sub); err != nil {
+		return RevAssignmentRef{}, err
+	}
+	if sub.Status == subWithdrawn {
+		return RevAssignmentRef{}, errWithdrawn
 	}
 	m, ok := ca.member(reviewerID)
 	if !ok || !m.IsPC {
@@ -296,6 +320,14 @@ func (s *Service) AutoAssign(ctx context.Context, slug string, dryRun bool, perP
 	}
 	in := buildAutoInput(d, ca.members, target)
 	proposals, unfilled := autoAssign(in)
+	// Papers the caller is conflicted with are assigned like all others (the caller cannot choose
+	// anyone for them), but their proposals and unfilled rows are left out of the response.
+	hidden := map[uuid.UUID]bool{}
+	for _, sub := range d.subs {
+		if ca.conflicted(d, sub) {
+			hidden[sub.ID] = true
+		}
+	}
 
 	out := RevAutoAssignResult{Created: !dryRun}
 	out.Proposals = make([]struct {
@@ -313,6 +345,9 @@ func (s *Service) AutoAssign(ctx context.Context, slug string, dryRun bool, perP
 	}, 0, len(unfilled))
 	for _, p := range proposals {
 		pp, r := in.Papers[p.Paper], in.Reviewers[p.Reviewer]
+		if hidden[pp.ID] {
+			continue
+		}
 		out.Proposals = append(out.Proposals, struct {
 			Number       int       `json:"number"`
 			Reason       string    `json:"reason"`
@@ -324,6 +359,9 @@ func (s *Service) AutoAssign(ctx context.Context, slug string, dryRun bool, perP
 	}
 	for _, u := range unfilled {
 		pp := in.Papers[u.Paper]
+		if hidden[pp.ID] {
+			continue
+		}
 		out.Unfilled = append(out.Unfilled, struct {
 			Missing      int       `json:"missing"`
 			Number       int       `json:"number"`
@@ -398,6 +436,9 @@ func (s *Service) SetConflict(ctx context.Context, slug string, subID, userID uu
 	sub, err := s.submissionIn(ctx, ca.conf, subID)
 	if err != nil {
 		return err
+	}
+	if err := s.requireUnconflicted(ctx, ca.user, sub); err != nil {
+		return err // also stops a chair from lifting their own stored conflict
 	}
 	m, ok := ca.member(userID)
 	if !ok {
@@ -540,6 +581,9 @@ func (s *Service) chairAssignment(ctx context.Context, id uuid.UUID) (chairAssig
 	}
 	if !roles.IsChair {
 		return chairAssignment{}, httpx.ErrNotFound
+	}
+	if err := s.requireUnconflicted(ctx, u, sub); err != nil {
+		return chairAssignment{}, err
 	}
 	return chairAssignment{user: u, a: a, sub: sub, conf: conf}, nil
 }

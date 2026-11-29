@@ -80,6 +80,7 @@ func (s *Service) toInfo(ctx context.Context, subs []db.Submission) ([]subinfo.S
 		out[i] = subinfo.Submission{ID: sub.ID, ConferenceID: sub.ConferenceID, Number: int(sub.Number), Title: sub.Title,
 			Abstract: sub.Abstract, Keywords: nonNil(sub.Keywords), TrackID: sub.TrackID, Status: sub.Status, SubmitterID: sub.SubmitterID,
 			DecisionNote: sub.DecisionNote, Presented: sub.Presented, CreatedAt: sub.CreatedAt,
+			NotifiedStatus: sub.NotifiedStatus.String, NotifiedNote: sub.NotifiedNote, DecisionNotifiedAt: sub.DecisionNotifiedAt,
 			TopicIDs: []uuid.UUID{}, Authors: []subinfo.Author{}, Files: []subinfo.File{}}
 		byID[sub.ID] = &out[i]
 	}

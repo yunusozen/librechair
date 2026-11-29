@@ -22,6 +22,7 @@ import (
 
 	"github.com/librechair/librechair/internal/modules/ai/db"
 	"github.com/librechair/librechair/internal/platform/aiinfo"
+	"github.com/librechair/librechair/internal/platform/auth"
 	"github.com/librechair/librechair/internal/platform/authz"
 	"github.com/librechair/librechair/internal/platform/confinfo"
 	pdb "github.com/librechair/librechair/internal/platform/db"
@@ -48,7 +49,14 @@ const (
 var (
 	errUnavailable = httpx.NewError(http.StatusConflict, "ai_unavailable", "AI assistance is not available: it is switched off for this conference or no AI provider is configured on the server.")
 	errNoPaper     = httpx.NewError(http.StatusConflict, "no_paper", "This submission has no paper to analyse.")
+	errConflict    = httpx.NewError(http.StatusForbidden, "conflict", "You have a conflict of interest with this paper.")
 )
+
+// ConflictChecker reports the submissions of a conference a user is conflicted with (implemented by
+// the review module: hard and stored conflicts). Optional: without it only authorship counts.
+type ConflictChecker interface {
+	ConflictedSubmissionIDs(ctx context.Context, conferenceID, userID uuid.UUID) ([]uuid.UUID, error)
+}
 
 // Options configures the module from the server settings.
 type Options struct {
@@ -58,15 +66,19 @@ type Options struct {
 }
 
 type Service struct {
-	pool     *pgxpool.Pool
-	q        *db.Queries
-	queue    *queue.Queue
-	confs    confinfo.Directory
-	subs     subinfo.Directory
-	roles    authz.Resolver
-	analyzer Analyzer // nil when !opts.Available
-	opts     Options
+	pool      *pgxpool.Pool
+	q         *db.Queries
+	queue     *queue.Queue
+	confs     confinfo.Directory
+	subs      subinfo.Directory
+	roles     authz.Resolver
+	analyzer  Analyzer // nil when !opts.Available
+	opts      Options
+	conflicts ConflictChecker // optional
 }
+
+// SetConflictChecker wires the review module's conflict information.
+func (s *Service) SetConflictChecker(c ConflictChecker) { s.conflicts = c }
 
 var _ aiinfo.Reader = (*Service)(nil)
 
@@ -320,6 +332,58 @@ func (s *Service) chair(ctx context.Context, slug string) (confinfo.Conference, 
 	return s.confs.BySlug(ctx, slug)
 }
 
+// conflicted reports whether the caller is conflicted with sub: submitter or listed author (by
+// account or email), or a stored conflict known to the conflict checker. Chairs get nothing about
+// the AI analysis of such papers (it contains anonymity warnings and a draft review).
+func (s *Service) conflicted(ctx context.Context, sub subinfo.Submission, stored map[uuid.UUID]bool) bool {
+	u := auth.UserFrom(ctx)
+	if u == nil {
+		return true
+	}
+	if stored[sub.ID] || sub.SubmitterID == u.ID {
+		return true
+	}
+	for _, a := range sub.Authors {
+		if (a.UserID.Valid && a.UserID.UUID == u.ID) || (u.Email != "" && strings.EqualFold(strings.TrimSpace(a.Email), u.Email)) {
+			return true
+		}
+	}
+	return false
+}
+
+// storedConflicts returns the submissions of conf the caller is conflicted with per the checker.
+func (s *Service) storedConflicts(ctx context.Context, conf confinfo.Conference) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	u := auth.UserFrom(ctx)
+	if s.conflicts == nil || u == nil {
+		return out, nil
+	}
+	ids, err := s.conflicts.ConflictedSubmissionIDs(ctx, conf.ID, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// chairPaper loads a submission of conf for a chair who is not conflicted with it (403 conflict).
+func (s *Service) chairPaper(ctx context.Context, conf confinfo.Conference, id uuid.UUID) (subinfo.Submission, error) {
+	sub, err := s.submissionIn(ctx, conf, id)
+	if err != nil {
+		return sub, err
+	}
+	stored, err := s.storedConflicts(ctx, conf)
+	if err != nil {
+		return sub, err
+	}
+	if s.conflicted(ctx, sub, stored) {
+		return sub, errConflict
+	}
+	return sub, nil
+}
+
 func (s *Service) usable(conf confinfo.Conference) bool { return s.opts.Available && conf.AIEnabled }
 
 func (s *Service) List(ctx context.Context, slug string) (AiOverview, error) {
@@ -335,10 +399,14 @@ func (s *Service) List(ctx context.Context, slug string) (AiOverview, error) {
 	if err != nil {
 		return AiOverview{}, err
 	}
+	stored, err := s.storedConflicts(ctx, conf)
+	if err != nil {
+		return AiOverview{}, err
+	}
 	out := AiOverview{Available: s.opts.Available, Enabled: conf.AIEnabled, Model: s.opts.Model, Items: []AiOverviewItem{}}
 	for _, sub := range subs {
-		if sub.Status == subWithdrawn {
-			continue
+		if sub.Status == subWithdrawn || s.conflicted(ctx, sub, stored) {
+			continue // papers the chair is conflicted with are left out (and out of the totals)
 		}
 		it := AiOverviewItem{SubmissionId: sub.ID, Number: sub.Number, Title: sub.Title, Status: None}
 		if row, ok := rows[sub.ID]; ok {
@@ -392,7 +460,7 @@ func (s *Service) Get(ctx context.Context, slug string, subID uuid.UUID) (AiAnal
 	if err != nil {
 		return AiAnalysis{}, err
 	}
-	sub, err := s.submissionIn(ctx, conf, subID)
+	sub, err := s.chairPaper(ctx, conf, subID)
 	if err != nil {
 		return AiAnalysis{}, err
 	}
@@ -436,7 +504,7 @@ func (s *Service) Rerun(ctx context.Context, slug string, subID uuid.UUID) error
 	if err != nil {
 		return err
 	}
-	sub, err := s.submissionIn(ctx, conf, subID)
+	sub, err := s.chairPaper(ctx, conf, subID)
 	if err != nil {
 		return err
 	}

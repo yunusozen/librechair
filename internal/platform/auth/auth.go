@@ -29,7 +29,9 @@ func (u User) FullName() string { return u.FirstName + " " + u.LastName }
 
 type ctxKey struct{}
 
-func WithUser(ctx context.Context, u *User) context.Context { return context.WithValue(ctx, ctxKey{}, u) }
+func WithUser(ctx context.Context, u *User) context.Context {
+	return context.WithValue(ctx, ctxKey{}, u)
+}
 
 // UserFrom returns the signed-in user or nil.
 func UserFrom(ctx context.Context) *User {
@@ -104,4 +106,6 @@ func CSRF(secure bool) func(http.Handler) http.Handler {
 	}
 }
 
-func isSafe(m string) bool { return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions }
+func isSafe(m string) bool {
+	return m == http.MethodGet || m == http.MethodHead || m == http.MethodOptions
+}

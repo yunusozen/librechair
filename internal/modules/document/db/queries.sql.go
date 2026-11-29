@@ -448,6 +448,33 @@ func (q *Queries) RevokeLetters(ctx context.Context, submissionID uuid.UUID) ([]
 	return items, nil
 }
 
+const revokeSubmissionDocuments = `-- name: RevokeSubmissionDocuments :many
+UPDATE issued_documents SET revoked_at = now()
+WHERE submission_id = $1 AND revoked_at IS NULL
+RETURNING id
+`
+
+// Revokes every valid letter and certificate of a submission (rejection notified after acceptance).
+func (q *Queries) RevokeSubmissionDocuments(ctx context.Context, submissionID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeSubmissionDocuments, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveTemplate = `-- name: SaveTemplate :one
 INSERT INTO document_templates (conference_id, kind, html, css, landscape, signer_name, signer_title)
 VALUES ($1, $2, $3, $4, $5, $6, $7)

@@ -20,7 +20,9 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
 
-func NewError(status int, code, msg string) *Error { return &Error{Status: status, Code: code, Message: msg} }
+func NewError(status int, code, msg string) *Error {
+	return &Error{Status: status, Code: code, Message: msg}
+}
 
 var (
 	ErrUnauthorized = NewError(http.StatusUnauthorized, "unauthorized", "Please sign in.")
@@ -67,11 +69,19 @@ func Decode(r *http.Request, dst any) error {
 	return nil
 }
 
-// ClientIP returns the best-effort client address (trusts X-Forwarded-For from the reverse proxy).
+// TrustProxy makes ClientIP honour X-Forwarded-For. Enable it only when the server is reachable
+// exclusively through a reverse proxy that sets the header (TRUST_PROXY=true); otherwise clients could
+// spoof their address and evade rate limits.
+var TrustProxy bool
+
+// ClientIP returns the client address. Behind a trusted proxy it uses the right-most X-Forwarded-For
+// entry, which is the one appended by that proxy (entries further left are client-controlled).
 func ClientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		ip, _, _ := strings.Cut(xff, ",")
-		return strings.TrimSpace(ip)
+	if xff := r.Header.Get("X-Forwarded-For"); TrustProxy && xff != "" {
+		parts := strings.Split(xff, ",")
+		if ip := strings.TrimSpace(parts[len(parts)-1]); ip != "" {
+			return ip
+		}
 	}
 	host := r.RemoteAddr
 	if i := strings.LastIndex(host, ":"); i > 0 {

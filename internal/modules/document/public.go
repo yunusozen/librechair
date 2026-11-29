@@ -69,7 +69,20 @@ func (s *Service) ListForSubmission(ctx context.Context, submissionID uuid.UUID)
 	if err != nil {
 		return nil, err
 	}
-	if !isAuthor(u, sub) {
+	if isAuthor(u, sub) {
+		// Authors only see documents while their paper is notified as accepted (defence in depth:
+		// letters are only issued after notification and revoked when a rejection is notified).
+		// An author who is also a chair of the conference keeps the chairs' view.
+		if !notifiedAccepted(sub) {
+			if _, err := s.chairOf(ctx, sub.ConferenceID); err != nil {
+				var he *httpx.Error
+				if errors.As(err, &he) {
+					return []DocIssued{}, nil
+				}
+				return nil, err
+			}
+		}
+	} else {
 		if _, err := s.chairOf(ctx, sub.ConferenceID); err != nil {
 			var he *httpx.Error
 			if errors.As(err, &he) {

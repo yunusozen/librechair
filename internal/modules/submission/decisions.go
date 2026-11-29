@@ -41,6 +41,37 @@ func errOwnPaper(n int32) *httpx.Error {
 	return httpx.NewError(http.StatusForbidden, "conflict", "You are an author of paper #"+strconv.Itoa(int(n))+"; another chair must decide it.")
 }
 
+func errConflictedPaper(n int32) *httpx.Error {
+	return httpx.NewError(http.StatusForbidden, "conflict", "You have a conflict of interest with paper #"+strconv.Itoa(int(n))+"; another chair must decide it.")
+}
+
+// ConflictChecker reports the submissions of a conference a user is conflicted with (implemented by
+// the review module: hard conflicts plus stored conflicts of any source). Optional: without it only
+// authorship (computed here) counts as a conflict.
+type ConflictChecker interface {
+	ConflictedSubmissionIDs(ctx context.Context, conferenceID, userID uuid.UUID) ([]uuid.UUID, error)
+}
+
+// SetConflictChecker wires the review module's conflict information.
+func (s *Service) SetConflictChecker(c ConflictChecker) { s.conflicts = c }
+
+// storedConflicts returns the submissions of c the user is conflicted with according to the
+// conflict checker (empty when none is wired).
+func (s *Service) storedConflicts(ctx context.Context, c confinfo.Conference, u *auth.User) (map[uuid.UUID]bool, error) {
+	out := map[uuid.UUID]bool{}
+	if s.conflicts == nil {
+		return out, nil
+	}
+	ids, err := s.conflicts.ConflictedSubmissionIDs(ctx, c.ID, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
 func decided(status string) bool { return status == statusAccepted || status == statusRejected }
 
 // authorView is the status and decision note as the authors know them (the last notified decision).
@@ -65,9 +96,12 @@ func shown(sub db.Submission, chair bool) (status, note string) {
 	return sub.Status, ""
 }
 
-// notifiedAccepted: the authors were told the paper is accepted and it still is.
+// notifiedAccepted: the authors were told the paper is accepted. Author-facing flags (presented,
+// camera-ready) depend only on this, never on the recorded status: a decision changed after
+// notification stays invisible to the authors until they are notified again.
 func notifiedAccepted(sub db.Submission) bool {
-	return sub.Status == statusAccepted && sub.NotifiedStatus.Valid && sub.NotifiedStatus.String == statusAccepted
+	status, _ := authorView(sub)
+	return status == statusAccepted
 }
 
 // changedSinceNotified: the authors were notified and the recorded decision differs from what they were told.
@@ -137,7 +171,7 @@ func lockAll(ctx context.Context, q *db.Queries, c confinfo.Conference, ids []uu
 // ---------- list ----------
 
 func (s *Service) ListDecisions(ctx context.Context, slug string) ([]SubDecisionRow, error) {
-	_, c, err := s.chairConference(ctx, slug)
+	u, c, err := s.chairConference(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
@@ -151,13 +185,20 @@ func (s *Service) ListDecisions(ctx context.Context, slug string) ([]SubDecision
 			subs = append(subs, sub)
 		}
 	}
-	return s.decisionRows(ctx, c, subs)
+	return s.decisionRows(ctx, u, c, subs)
 }
 
-func (s *Service) decisionRows(ctx context.Context, c confinfo.Conference, subs []db.Submission) ([]SubDecisionRow, error) {
+// decisionRows builds the chairs' decision rows for u. Rows of papers u is conflicted with (author,
+// submitter or stored conflict) show only what the authors know: the notified decision and note,
+// no decision date, no "changed since notified".
+func (s *Service) decisionRows(ctx context.Context, u *auth.User, c confinfo.Conference, subs []db.Submission) ([]SubDecisionRow, error) {
 	out := make([]SubDecisionRow, 0, len(subs))
 	if len(subs) == 0 {
 		return out, nil
+	}
+	stored, err := s.storedConflicts(ctx, c, u)
+	if err != nil {
+		return nil, err
 	}
 	ids := make([]uuid.UUID, 0, len(subs))
 	for _, sub := range subs {
@@ -189,6 +230,13 @@ func (s *Service) decisionRows(ctx context.Context, c confinfo.Conference, subs 
 			AuthorNames: strings.Join(names[sub.ID], ", "), PresenterNames: strings.Join(presenters[sub.ID], ", "),
 			Status: SubStatus(sub.Status), DecisionNote: sub.DecisionNote, DecidedAt: sub.DecidedAt, NotifiedAt: sub.DecisionNotifiedAt,
 			ChangedSinceNotified: changedSinceNotified(sub), Presented: sub.Presented, PresentedAt: sub.PresentedAt, HasCameraReady: hasCR[sub.ID],
+		}
+		if stored[sub.ID] || isAuthorOf(u, sub, authors) {
+			status, note := authorView(sub)
+			row.Status, row.DecisionNote, row.DecidedAt, row.ChangedSinceNotified = SubStatus(status), note, nil, false
+			if row.Presented = sub.Presented && notifiedAccepted(sub); !row.Presented {
+				row.PresentedAt = nil
+			}
 		}
 		out = append(out, row)
 	}
@@ -249,6 +297,10 @@ func (s *Service) SetDecisions(ctx context.Context, slug string, items []Decisio
 	if len(fields) > 0 {
 		return nil, httpx.Validation(fields)
 	}
+	stored, err := s.storedConflicts(ctx, c, u)
+	if err != nil {
+		return nil, err
+	}
 	updated := make([]db.Submission, 0, len(items))
 	err = pdb.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		q := s.q.WithTx(tx)
@@ -268,6 +320,9 @@ func (s *Service) SetDecisions(ctx context.Context, slug string, items []Decisio
 			if isAuthorOf(u, sub, authors) {
 				return errOwnPaper(sub.Number)
 			}
+			if stored[sub.ID] {
+				return errConflictedPaper(sub.Number)
+			}
 		}
 		now := s.now()
 		for _, it := range items {
@@ -282,7 +337,7 @@ func (s *Service) SetDecisions(ctx context.Context, slug string, items []Decisio
 	if err != nil {
 		return nil, err
 	}
-	return s.decisionRows(ctx, c, updated)
+	return s.decisionRows(ctx, u, c, updated)
 }
 
 // isAuthorOf: u submitted sub or is listed as one of its authors (by account or email).
@@ -304,11 +359,15 @@ func isAuthorOf(u *auth.User, sub db.Submission, authors []db.Author) bool {
 // authors and publishes DecisionNotified (decision email, acceptance letter). Undecided and
 // withdrawn submissions are skipped.
 func (s *Service) NotifyDecisions(ctx context.Context, slug string, ids []uuid.UUID) (notified, skipped int, err error) {
-	_, c, err := s.chairConference(ctx, slug)
+	u, c, err := s.chairConference(ctx, slug)
 	if err != nil {
 		return 0, 0, err
 	}
 	if _, err := uniqueIDs(ids); err != nil {
+		return 0, 0, err
+	}
+	stored, err := s.storedConflicts(ctx, c, u)
+	if err != nil {
 		return 0, 0, err
 	}
 	err = pdb.InTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -317,6 +376,18 @@ func (s *Service) NotifyDecisions(ctx context.Context, slug string, ids []uuid.U
 		subs, err := lockAll(ctx, q, c, ids)
 		if err != nil {
 			return err
+		}
+		allAuthors, err := q.ListAuthors(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, sub := range subs { // conflicted chairs may not notify (that would reveal the decision)
+			if isAuthorOf(u, sub, allAuthors) {
+				return errOwnPaper(sub.Number)
+			}
+			if stored[sub.ID] {
+				return errConflictedPaper(sub.Number)
+			}
 		}
 		now := s.now()
 		for _, id := range ids {

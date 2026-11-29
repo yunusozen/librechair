@@ -64,14 +64,15 @@ type People interface {
 }
 
 type Service struct {
-	pool   *pgxpool.Pool
-	q      *db.Queries
-	bus    *events.Bus
-	confs  confinfo.Directory
-	roles  authz.Resolver
-	people People
-	store  storage.Storage
-	now    func() time.Time
+	pool      *pgxpool.Pool
+	q         *db.Queries
+	bus       *events.Bus
+	confs     confinfo.Directory
+	roles     authz.Resolver
+	people    People
+	store     storage.Storage
+	conflicts ConflictChecker // optional (nil: only authorship counts)
+	now       func() time.Time
 }
 
 func NewService(pool *pgxpool.Pool, bus *events.Bus, confs confinfo.Directory, roles authz.Resolver, people People, store storage.Storage) *Service {
@@ -154,9 +155,15 @@ func (l loaded) requireAuthor() error {
 	return nil
 }
 
+// chairView: the caller sees the chairs' view of this submission (recorded decision and note).
+// A chair who is an author of the paper is treated as an author for it.
+func (v viewer) chairView() bool { return v.isChair && !v.isAuthor }
+
+// permissions are derived from the authors' view (the notified decision) only, so that a decision
+// recorded but not yet notified (e.g. a desk reject while the call is open) cannot be inferred.
 func (s *Service) permissions(l loaded) SubPermissions {
 	now := s.now()
-	editable := l.v.isAuthor && l.sub.Status == statusSubmitted && l.conf.SubmissionOpen(now)
+	editable := l.v.isAuthor && authorEditable(l.sub) && l.conf.SubmissionOpen(now)
 	return SubPermissions{
 		CanEdit:                editable,
 		CanUploadPaper:         editable,
@@ -514,12 +521,22 @@ func (s *Service) detail(ctx context.Context, l loaded) (SubDetail, error) {
 		MaxUploadMb: c.MaxUploadMB, AllowSupplementary: c.AllowSupplementary, BlindReview: SubDetailBlindReview(c.BlindReview),
 		CreatedAt: sub.CreatedAt, UpdatedAt: sub.UpdatedAt,
 	}
-	// Authors see the decision only once notified (and the notified one if it changed since).
-	status, note := shown(sub, l.v.isChair)
+	// Authors (including a chair who is an author of this paper) see the decision only once
+	// notified (and the notified one if it changed since).
+	chairView := l.v.chairView()
+	if chairView {
+		// a chair with a stored conflict of interest also gets the authors' view of the decision
+		stored, err := s.storedConflicts(ctx, c, l.v.user)
+		if err != nil {
+			return SubDetail{}, err
+		}
+		chairView = !stored[sub.ID]
+	}
+	status, note := shown(sub, chairView)
 	out.Status, out.DecisionNote = SubStatus(status), note
-	presented := sub.Presented && (l.v.isChair || notifiedAccepted(sub))
+	presented := sub.Presented && (chairView || notifiedAccepted(sub))
 	out.Presented = &presented
-	if l.v.isChair || sub.NotifiedStatus.Valid {
+	if chairView || sub.NotifiedStatus.Valid {
 		out.DecisionNotifiedAt = sub.DecisionNotifiedAt
 	}
 	if sub.TrackID.Valid {
@@ -572,11 +589,12 @@ func (s *Service) ListMine(ctx context.Context) ([]SubSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.summaries(ctx, subs, nil, false)
+	return s.summaries(ctx, u, subs, nil, false, nil)
 }
 
 func (s *Service) ChairList(ctx context.Context, slug string, status *SubStatus) ([]SubSummary, error) {
-	if _, _, err := authz.RequireChair(ctx, s.roles, slug); err != nil {
+	u, _, err := authz.RequireChair(ctx, s.roles, slug)
+	if err != nil {
 		return nil, err
 	}
 	c, err := s.confs.BySlug(ctx, slug)
@@ -594,12 +612,18 @@ func (s *Service) ChairList(ctx context.Context, slug string, status *SubStatus)
 	if err != nil {
 		return nil, err
 	}
-	return s.summaries(ctx, subs, map[uuid.UUID]confinfo.Conference{c.ID: c}, true)
+	stored, err := s.storedConflicts(ctx, c, u)
+	if err != nil {
+		return nil, err
+	}
+	return s.summaries(ctx, u, subs, map[uuid.UUID]confinfo.Conference{c.ID: c}, true, stored)
 }
 
-// summaries converts subs; with chair the caller chairs every conference involved, otherwise the
-// chair role is resolved per conference and authors see the notified decision only.
-func (s *Service) summaries(ctx context.Context, subs []db.Submission, confs map[uuid.UUID]confinfo.Conference, chair bool) ([]SubSummary, error) {
+// summaries converts subs for u; with chair the caller chairs every conference involved, otherwise the
+// chair role is resolved per conference. Authors (including chairs on their own papers) see the
+// notified decision only, as do chairs on papers listed in conflicted (stored conflicts).
+func (s *Service) summaries(ctx context.Context, u *auth.User, subs []db.Submission, confs map[uuid.UUID]confinfo.Conference, chair bool,
+	conflicted map[uuid.UUID]bool) ([]SubSummary, error) {
 	out := make([]SubSummary, 0, len(subs))
 	if len(subs) == 0 {
 		return out, nil
@@ -645,7 +669,7 @@ func (s *Service) summaries(ctx context.Context, subs []db.Submission, confs map
 			}
 			chairOf[c.ID] = isChair
 		}
-		status, _ := shown(sub, isChair)
+		status, _ := shown(sub, isChair && !conflicted[sub.ID] && !isAuthorOf(u, sub, authors))
 		sum := SubSummary{
 			Id: sub.ID, ConferenceSlug: c.Slug, ConferenceAcronym: c.Acronym, Number: int(sub.Number), Title: sub.Title,
 			AuthorNames: strings.Join(names[sub.ID], ", "), Status: SubStatus(status), HasPaper: hasPaper[sub.ID],
@@ -690,7 +714,7 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in SubInput) (SubDet
 		if err != nil {
 			return err
 		}
-		if cur.Status != statusSubmitted {
+		if !authorEditable(cur) {
 			return errNotEditable
 		}
 		sub, err := q.UpdateSubmission(ctx, db.UpdateSubmissionParams{
@@ -716,9 +740,18 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, in SubInput) (SubDet
 	return s.Get(ctx, id)
 }
 
-// checkEditable: metadata and paper/supplementary changes need status submitted and an open call.
+// authorEditable: from the authors' perspective the paper is still under consideration (not
+// withdrawn, no decision notified). A decision recorded but not notified does not block changes,
+// so refusing cannot reveal it; the recorded decision stays as it is.
+func authorEditable(sub db.Submission) bool {
+	status, _ := authorView(sub)
+	return status == statusSubmitted
+}
+
+// checkEditable: metadata and paper/supplementary changes need the paper under consideration (as the
+// authors see it) and an open call.
 func (s *Service) checkEditable(l loaded) error {
-	if l.sub.Status != statusSubmitted {
+	if !authorEditable(l.sub) {
 		return errNotEditable
 	}
 	if !l.conf.SubmissionOpen(s.now()) {

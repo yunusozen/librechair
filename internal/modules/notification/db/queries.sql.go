@@ -37,13 +37,15 @@ WHERE conference_id = $1::uuid
   AND ($3::text IS NULL OR status = $3::text)
   AND ($4::text = '' OR subject ILIKE '%' || $4::text || '%'
        OR array_to_string(to_addresses, ' ') ILIKE '%' || $4::text || '%')
+  AND (submission_id IS NULL OR NOT (submission_id = ANY($5::uuid[])))
 `
 
 type CountConferenceEmailsParams struct {
-	ConferenceID uuid.UUID
-	TemplateKey  pgtype.Text
-	Status       pgtype.Text
-	Search       string
+	ConferenceID        uuid.UUID
+	TemplateKey         pgtype.Text
+	Status              pgtype.Text
+	Search              string
+	HiddenSubmissionIds []uuid.UUID
 }
 
 func (q *Queries) CountConferenceEmails(ctx context.Context, arg CountConferenceEmailsParams) (int32, error) {
@@ -52,6 +54,7 @@ func (q *Queries) CountConferenceEmails(ctx context.Context, arg CountConference
 		arg.TemplateKey,
 		arg.Status,
 		arg.Search,
+		arg.HiddenSubmissionIds,
 	)
 	var column_1 int32
 	err := row.Scan(&column_1)
@@ -192,17 +195,20 @@ WHERE conference_id = $1::uuid
   AND ($3::text IS NULL OR status = $3::text)
   AND ($4::text = '' OR subject ILIKE '%' || $4::text || '%'
        OR array_to_string(to_addresses, ' ') ILIKE '%' || $4::text || '%')
+  -- emails about papers the viewing chair is conflicted with are hidden
+  AND (submission_id IS NULL OR NOT (submission_id = ANY($5::uuid[])))
 ORDER BY created_at DESC, id DESC
-LIMIT $6::int OFFSET $5::int
+LIMIT $7::int OFFSET $6::int
 `
 
 type ListConferenceEmailsParams struct {
-	ConferenceID uuid.UUID
-	TemplateKey  pgtype.Text
-	Status       pgtype.Text
-	Search       string
-	Off          int32
-	Lim          int32
+	ConferenceID        uuid.UUID
+	TemplateKey         pgtype.Text
+	Status              pgtype.Text
+	Search              string
+	HiddenSubmissionIds []uuid.UUID
+	Off                 int32
+	Lim                 int32
 }
 
 type ListConferenceEmailsRow struct {
@@ -223,6 +229,7 @@ func (q *Queries) ListConferenceEmails(ctx context.Context, arg ListConferenceEm
 		arg.TemplateKey,
 		arg.Status,
 		arg.Search,
+		arg.HiddenSubmissionIds,
 		arg.Off,
 		arg.Lim,
 	)

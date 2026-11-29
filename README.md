@@ -1,24 +1,73 @@
 # LibreChair
 
-Open-source conference management system: calls for papers, submissions, peer review
-(with AI-assisted draft reviews), decisions, acceptance letters and participation certificates.
+Open-source, self-hosted conference management for academic conferences: calls for papers,
+submissions, peer review with optional AI assistance, decisions, acceptance letters and
+participation certificates. One installation hosts many conferences; organising committees
+apply, a site administrator approves, and recurring editions (for example an April and a May
+edition every year) are cloned from the previous one.
 
-- Backend: Go modular monolith (`internal/modules/*`), PostgreSQL, river job queue
-- Frontend: React + TypeScript (`web/`), embedded into the Go binary for production
-- Plan and roadmap: [`docs/PLAN.md`](docs/PLAN.md) · Conventions: [`CLAUDE.md`](CLAUDE.md)
+## Features
 
-## Status
+**Conferences**
+- Conference requests by organising committees, approval by site administrators
+- Series and editions; clone the next edition with shifted dates, tracks, topics, committee and templates
+- Phases (draft, open, review, decisions, camera-ready, finished), deadlines in the conference time zone
+- Tracks, topics, program committee with roles and expertise, email invitations
 
-Phase 1 (foundation) is done: accounts, email verification, sign-in, password reset and change,
-profile, email outbox and delivery worker, database schema for all modules.
-Next: conferences (requests, approval, editions), submissions, reviewing, AI, letters and certificates.
+**Submissions**
+- Submission form with ordered author list, corresponding and presenting authors, keywords, topics
+- Private PDF storage with version history, supplementary files (PDF/ZIP), camera-ready uploads
+- Edit and withdraw until the deadline; confirmation emails
 
-## Development
+**Reviewing**
+- Single- or double-blind review; author data is removed server-side for reviewers
+- Bidding, conflicts of interest (automatic co-author and same-institution detection, declared, chair-set)
+- Manual and automatic assignment (bids, topic match, load balancing, review limits)
+- Review form with scores, comments to authors and confidential comments; drafts with autosave
+- PC discussion with anonymous labels; due-soon and overdue reminders
 
-Requirements: Go 1.25+, Node 22+, PostgreSQL 16+, sqlc.
+**AI assistance (optional)**
+- Each paper is analysed by Claude: summary, key points and a draft review for reviewers, who edit it
+  and submit their own review
+- Chair-only checks: anonymity problems, scope and format issues
+- Off by default, per conference; no data leaves the server without an API key configured
+
+**Decisions and documents**
+- Decision screen with score-based sorting and bulk actions; authors see nothing until notified
+- Decision emails with the chair's note and (optionally) the reviews
+- Acceptance letters and participation certificates as PDF from your own HTML templates
+  (letterhead or frame image, signature), emailed as attachment and downloadable by link
+- Public verification page and QR code on every document; revocation and re-issue
+
+**Email**
+- Every email is logged; per-conference template editor with placeholders and preview
+- Bulk email to audiences (all authors, accepted authors, presenters, PC members, reviewers with pending reviews)
+
+## Stack
+
+Go modular monolith (`internal/modules/*`) with PostgreSQL and a Postgres-backed job queue,
+React + TypeScript frontend (`web/`) embedded into the Go binary, HTML-to-PDF through
+Gotenberg (or a local Chrome), Anthropic Claude for AI assistance. Plan and architecture:
+[`docs/PLAN.md`](docs/PLAN.md) (Turkish). Conventions: [`CLAUDE.md`](CLAUDE.md).
+
+## Deploy
+
+See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md). In short:
 
 ```bash
-cp .env.example .env              # emails are printed to the server log while SMTP_HOST is empty
+cp deploy/env.example .env      # edit SITE_URL, POSTGRES_PASSWORD, SMTP, SITE_DOMAIN
+docker compose --profile https up -d --build
+docker compose run --rm app createadmin
+```
+
+A guide for organisers is in [`docs/USER-GUIDE.md`](docs/USER-GUIDE.md).
+
+## Develop
+
+Requirements: Go 1.27+, Node 22+, PostgreSQL 16+, sqlc.
+
+```bash
+cp .env.example .env              # emails are printed to the log while SMTP_HOST is empty
 createdb librechair && createdb librechair_test
 make web-install
 make run                          # API on :8080 (applies migrations, runs background jobs)
@@ -26,10 +75,12 @@ make web-dev                      # UI on http://localhost:5173 (proxies /api to
 make createadmin                  # create a site administrator
 ```
 
+Set `AI_PROVIDER=fake` in `.env` to try the AI features without an API key (canned output).
 Other targets: `make gen` (sqlc + OpenAPI code generation), `make test`, `make check`.
 
-## Production
+The API is described per module in `api/*.yaml` (OpenAPI 3); `make gen` regenerates the Go
+server code and the TypeScript client types.
 
-`make web-build && go build ./cmd/librechair` produces a single binary that serves the API and the UI.
-Run `librechair serve` (set `RUN_WORKER_IN_PROCESS=false` and run `librechair worker` separately for larger installs).
-Docker Compose setup (app + PostgreSQL + Gotenberg) comes in a later phase.
+## License
+
+To be decided by the maintainers (AGPL-3.0 is proposed in the plan).

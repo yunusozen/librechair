@@ -9,6 +9,8 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/librechair/librechair/internal/platform/config"
@@ -28,6 +30,44 @@ func TestLocalChrome(t *testing.T) {
 	}
 	if !bytes.HasPrefix(out, []byte("%PDF")) || len(out) < 500 {
 		t.Fatalf("not a PDF: %q", out[:min(20, len(out))])
+	}
+}
+
+// The local renderer has no network: a page cannot make Chrome fetch or navigate to an internal URL
+// (blind SSRF through <meta http-equiv="refresh">, images, frames), while the file:// input still renders.
+func TestLocalChromeOffline(t *testing.T) {
+	p := FindChrome("")
+	if p == "" {
+		t.Skip("no local Chrome/Chromium")
+	}
+	var mu sync.Mutex
+	var hits []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hits = append(hits, r.URL.Path)
+		mu.Unlock()
+		_, _ = w.Write([]byte("<p>internal</p>"))
+	}))
+	defer srv.Close()
+	host := strings.Replace(srv.URL, "127.0.0.1", "localhost", 1)
+	html := `<!doctype html><html><head><meta http-equiv="refresh" content="0;url=` + srv.URL + `/refresh"></head><body><h1>Offline</h1>` +
+		`<img src="` + srv.URL + `/img" alt=""></body></html>`
+	// A refresh that fails mid-print may make Chrome produce no PDF; only the network matters here.
+	_, _ = NewChrome(p).HTMLToPDF(context.Background(), html, false)
+	// Sub-resources alone: the page still renders.
+	html = `<!doctype html><html><body><h1>Offline</h1><img src="` + srv.URL + `/img2" alt=""><img src="` + host +
+		`/img-by-name" alt=""><iframe src="` + srv.URL + `/frame"></iframe></body></html>`
+	out, err := NewChrome(p).HTMLToPDF(context.Background(), html, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(out, []byte("%PDF")) {
+		t.Fatal("not a PDF")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(hits) > 0 {
+		t.Fatalf("Chrome reached the network: %v", hits)
 	}
 }
 

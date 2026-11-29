@@ -47,7 +47,9 @@ func New(cfg config.Config) Renderer {
 // Unavailable is the renderer used when nothing is configured.
 type Unavailable struct{}
 
-func (Unavailable) HTMLToPDF(context.Context, string, bool) ([]byte, error) { return nil, ErrUnavailable }
+func (Unavailable) HTMLToPDF(context.Context, string, bool) ([]byte, error) {
+	return nil, ErrUnavailable
+}
 
 // --- Gotenberg ---
 
@@ -155,10 +157,11 @@ func (c *Chrome) HTMLToPDF(ctx context.Context, html string, _ bool) ([]byte, er
 	args := []string{
 		"--headless", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--disable-extensions",
 		"--disable-background-networking", "--disable-sync", "--hide-scrollbars", "--mute-audio",
-		"--user-data-dir=" + filepath.Join(dir, "profile"), // never touch (or hand off to) the user's running browser
+		"--user-data-dir=" + filepath.Join(dir, "profile"),   // never touch (or hand off to) the user's running browser
 		"--no-pdf-header-footer", "--print-to-pdf-no-header", // new and old spelling; unknown flags are ignored
 		"--print-to-pdf=" + out,
 	}
+	args = append(args, offlineFlags...)
 	if needsNoSandbox() {
 		args = append(args, "--no-sandbox")
 	}
@@ -178,6 +181,19 @@ func (c *Chrome) HTMLToPDF(ctx context.Context, html string, _ bool) ([]byte, er
 		return nil, fmt.Errorf("pdf: chrome produced no output: %w: %s", err, truncate(stderr.String(), 300))
 	}
 	return checkPDF(data)
+}
+
+// offlineFlags cut Chrome off the network (defence in depth against SSRF from templates: the page's
+// CSP does not cover navigations such as <meta http-equiv="refresh">). Every http(s)/ws request goes
+// to a proxy that does not exist (port 9, discard), loopback included (<-loopback> removes the
+// implicit bypass), and no host name resolves. The input page is read from a file:// URL, which
+// never goes through the proxy. (Disabling JavaScript with --blink-settings breaks headless
+// printing; pages carry a CSP without script-src and templates are sanitized instead.)
+var offlineFlags = []string{
+	"--proxy-server=127.0.0.1:9",
+	"--proxy-bypass-list=<-loopback>",
+	"--host-resolver-rules=MAP * ~NOTFOUND",
+	"--disable-domain-reliability", "--disable-component-update", "--no-pings",
 }
 
 // needsNoSandbox: Chrome refuses to start its sandbox as root (typical in containers).

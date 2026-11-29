@@ -48,6 +48,12 @@ UPDATE issued_documents SET revoked_at = now()
 WHERE submission_id = $1 AND author_id = $2 AND kind = 'certificate' AND revoked_at IS NULL
 RETURNING id;
 
+-- name: RevokeSubmissionDocuments :many
+-- Revokes every valid letter and certificate of a submission (rejection notified after acceptance).
+UPDATE issued_documents SET revoked_at = now()
+WHERE submission_id = $1 AND revoked_at IS NULL
+RETURNING id;
+
 -- name: RevokeDocument :exec
 UPDATE issued_documents SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
 

@@ -3,7 +3,6 @@ package identity
 import (
 	"net/http"
 
-
 	"github.com/librechair/librechair/internal/modules/identity/db"
 	"github.com/librechair/librechair/internal/platform/auth"
 	"github.com/librechair/librechair/internal/platform/httpx"
@@ -178,4 +177,3 @@ func deref(s *string) string {
 	}
 	return *s
 }
-

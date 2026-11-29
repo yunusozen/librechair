@@ -1,0 +1,107 @@
+# LibreChair production stack.
+#
+#   cp deploy/env.example .env      # then edit it
+#   docker compose up -d                       # app on http://<host>:8080 (put your own reverse proxy in front)
+#   docker compose --profile https up -d       # or let Caddy obtain a certificate for SITE_DOMAIN
+#   docker compose run --rm app createadmin    # first site administrator (or set ADMIN_* in .env)
+#
+# Data lives in the named volumes "db" (PostgreSQL) and "storage" (papers, PDFs, images): back up both.
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: librechair
+      POSTGRES_USER: librechair
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U librechair -d librechair"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  gotenberg:
+    # HTML -> PDF for acceptance letters and certificates. Not exposed outside the compose network.
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    command:
+      - gotenberg
+      - --api-timeout=60s
+      - --chromium-disable-javascript=true  # templates are static HTML; LibreChair also adds a CSP that blocks network/file access
+      # SSRF hardening. LibreChair sanitizes document templates (no <meta refresh>, <link>, <iframe>,
+      # remote src/href, ...) and adds a CSP, so pages need nothing but data: URLs and the uploaded
+      # index.html (file:///tmp/...). Gotenberg can additionally refuse every other URL:
+      #   - --chromium-deny-list=^(?!(data:|file:///tmp/)).*
+      # Not enabled by default: the regex dialect (Gotenberg 8 appears to use a lookahead-capable engine,
+      # cf. its default ^file:(?!//\/tmp/).*) and the temp path could not be verified offline for the
+      # pinned image. Enable it after checking that a letter preview still renders.
+      # Gotenberg runs on the internal compose network only; do not attach it to other networks.
+
+  app:
+    build: .
+    image: librechair:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgres://librechair:${POSTGRES_PASSWORD}@db:5432/librechair?sslmode=disable
+      GOTENBERG_URL: http://gotenberg:3000
+      STORAGE_DIR: /data/storage
+      RUN_WORKER_IN_PROCESS: "false"
+    volumes:
+      - storage:/data/storage
+    ports:
+      # Bound to localhost by default: reach it through Caddy (--profile https) or your own reverse proxy.
+      # Set APP_BIND=0.0.0.0 only if the app must be reachable directly (then keep TRUST_PROXY=false).
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      gotenberg:
+        condition: service_started
+
+  worker:
+    # Background jobs: email delivery, AI analyses, reminders, PDFs for automatic letters.
+    image: librechair:latest
+    restart: unless-stopped
+    command: ["worker"]
+    env_file: .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgres://librechair:${POSTGRES_PASSWORD}@db:5432/librechair?sslmode=disable
+      GOTENBERG_URL: http://gotenberg:3000
+      STORAGE_DIR: /data/storage
+    volumes:
+      - storage:/data/storage
+    healthcheck:
+      disable: true
+    depends_on:
+      app:
+        condition: service_healthy  # the app applies database migrations on start
+
+  caddy:
+    # Optional HTTPS reverse proxy with automatic Let's Encrypt certificates: --profile https
+    profiles: ["https"]
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env to use the https profile}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  db:
+  storage:
+  caddy_data:
+  caddy_config:

@@ -40,6 +40,8 @@ WHERE conference_id = @conference_id::uuid
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
   AND (@search::text = '' OR subject ILIKE '%' || @search::text || '%'
        OR array_to_string(to_addresses, ' ') ILIKE '%' || @search::text || '%')
+  -- emails about papers the viewing chair is conflicted with are hidden
+  AND (submission_id IS NULL OR NOT (submission_id = ANY(@hidden_submission_ids::uuid[])))
 ORDER BY created_at DESC, id DESC
 LIMIT @lim::int OFFSET @off::int;
 
@@ -50,7 +52,8 @@ WHERE conference_id = @conference_id::uuid
   AND (sqlc.narg(template_key)::text IS NULL OR template_key = sqlc.narg(template_key)::text)
   AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
   AND (@search::text = '' OR subject ILIKE '%' || @search::text || '%'
-       OR array_to_string(to_addresses, ' ') ILIKE '%' || @search::text || '%');
+       OR array_to_string(to_addresses, ' ') ILIKE '%' || @search::text || '%')
+  AND (submission_id IS NULL OR NOT (submission_id = ANY(@hidden_submission_ids::uuid[])));
 
 -- name: GetConferenceEmail :one
 SELECT * FROM outgoing_emails WHERE id = $1 AND conference_id = $2;

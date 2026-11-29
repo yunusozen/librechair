@@ -103,7 +103,10 @@ type conf struct {
 // newConf creates an open, double-blind conference (acronym "ICAI 2027") with one topic.
 func (e *env) newConf(slug string) conf {
 	e.t.Helper()
-	d := func(s string) openapi_types.Date { t, _ := time.Parse("2006-01-02", s); return openapi_types.Date{Time: t} }
+	d := func(s string) openapi_types.Date {
+		t, _ := time.Parse("2006-01-02", s)
+		return openapi_types.Date{Time: t}
+	}
 	req, err := e.confs.CreateRequest(e.chairCtx, conference.ConfRequestInput{Name: "International Conference on AI", Acronym: "ICAI 2027",
 		SeriesName: "ICAI " + slug, OrganizerInstitution: "Uni", StartDate: d("2027-04-10"), EndDate: d("2027-04-12"), Description: "CFP"})
 	if err != nil {
@@ -850,7 +853,13 @@ func TestOverviewScores(t *testing.T) {
 	e.exec(`UPDATE conferences SET status = 'open' WHERE slug = $1`, w.c.slug)
 	chairCtx := e.chairCtx
 	p3 := e.submit(chairCtx, w.c, "Chair Own Paper", author{"Cem", "chair@example.org", "Chair Univ"})
-	e.assign(w, p3.Id, w.r1.ID)
+	// another chair assigns (the conflicted chair may not: 403 conflict)
+	if _, err := e.svc.Assign(e.chairCtx, w.c.slug, p3.Id, w.r1.ID, nil); code(err) != "conflict" {
+		t.Fatalf("chair assigns to own paper: %v", err)
+	}
+	if _, err := e.svc.Assign(e.adminCtx, w.c.slug, p3.Id, w.r1.ID, nil); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.svc.PaperReviews(e.chairCtx, w.c.slug, p3.Id); code(err) != "conflict" {
 		t.Fatalf("chair own paper: %v", err)
 	}

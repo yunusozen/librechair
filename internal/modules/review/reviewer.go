@@ -431,7 +431,7 @@ func (s *Service) Respond(ctx context.Context, id uuid.UUID, accept bool, reason
 	}
 	var chairs []string
 	if !accept {
-		if chairs, err = s.confs.ChairEmails(ctx, m.conf.ID); err != nil {
+		if chairs, err = s.unconflictedChairEmails(ctx, m.conf, m.sub); err != nil {
 			return RevAssignmentSummary{}, err
 		}
 	}
@@ -467,6 +467,39 @@ func (s *Service) Respond(ctx context.Context, id uuid.UUID, accept bool, reason
 		return RevAssignmentSummary{}, err
 	}
 	return assignmentSummary(m.conf, m.sub, updated, r), nil
+}
+
+// unconflictedChairEmails returns the chairs' emails without those conflicted with sub (authors,
+// submitter, stored conflicts): paper-specific notices (who declined, why) must not reach them.
+func (s *Service) unconflictedChairEmails(ctx context.Context, c confinfo.Conference, sub subinfo.Submission) ([]string, error) {
+	chairs, err := s.confs.ChairEmails(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	members, err := s.confs.CommitteeMembers(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	stored, err := s.storedConflicts(ctx, s.q, sub.ID)
+	if err != nil {
+		return nil, err
+	}
+	excluded := map[string]bool{}
+	for _, a := range sub.Authors {
+		excluded[norm(a.Email)] = true
+	}
+	for _, m := range members {
+		if _, ok := conflictOf(sub, m.UserID, m.Email, stored); ok {
+			excluded[norm(m.Email)] = true
+		}
+	}
+	out := []string{}
+	for _, e := range chairs {
+		if !excluded[norm(e)] {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) optReview(ctx context.Context, assignmentID uuid.UUID) (*db.Review, error) {

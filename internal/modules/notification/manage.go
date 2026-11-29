@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -12,10 +14,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/librechair/librechair/internal/modules/notification/db"
+	"github.com/librechair/librechair/internal/platform/auth"
 	"github.com/librechair/librechair/internal/platform/authz"
 	"github.com/librechair/librechair/internal/platform/confinfo"
 	pdb "github.com/librechair/librechair/internal/platform/db"
 	"github.com/librechair/librechair/internal/platform/httpx"
+	"github.com/librechair/librechair/internal/platform/subinfo"
 )
 
 // Chair endpoints: template editor, bulk email, email log.
@@ -286,16 +290,21 @@ func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a Mail
 		return set.list, nil
 	}
 
-	include := func(status string) bool {
+	// Decision audiences use the decision as last notified to the authors, never the recorded one:
+	// a bulk email must not reveal a decision before the chairs notify it.
+	include := func(sub subinfo.Submission) bool {
+		if sub.Status == "withdrawn" {
+			return false
+		}
 		switch a {
 		case AllAuthors:
-			return status != "withdrawn"
+			return true
 		case AcceptedAuthors, Presenters:
-			return status == "accepted"
+			return sub.NotifiedStatus == "accepted"
 		case RejectedAuthors:
-			return status == "rejected"
+			return sub.NotifiedStatus == "rejected"
 		case UndecidedAuthors:
-			return status == "submitted"
+			return sub.NotifiedStatus == ""
 		}
 		return false
 	}
@@ -305,7 +314,7 @@ func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a Mail
 	}
 	var submitters []uuid.UUID
 	for _, sub := range subs {
-		if include(sub.Status) && a != Presenters {
+		if include(sub) && a != Presenters {
 			submitters = append(submitters, sub.SubmitterID)
 		}
 	}
@@ -314,7 +323,7 @@ func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a Mail
 		return nil, err
 	}
 	for _, sub := range subs {
-		if !include(sub.Status) {
+		if !include(sub) {
 			continue
 		}
 		if a == Presenters {
@@ -346,8 +355,23 @@ func likeEscape(s string) string {
 	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(s)
 }
 
+// conflictedSubmissions returns the submissions the current chair is conflicted with; emails about
+// them (review assignments and reminders name the reviewer) are hidden from that chair's email log.
+func (s *Service) conflictedSubmissions(ctx context.Context, confID uuid.UUID) ([]uuid.UUID, error) {
+	u := auth.UserFrom(ctx)
+	if s.reviews == nil || u == nil {
+		return []uuid.UUID{}, nil
+	}
+	ids, err := s.reviews.ConflictedSubmissionIDs(ctx, confID, u.ID)
+	return nonNilIDs(ids), err
+}
+
 func (s *Service) ListEmails(ctx context.Context, slug string, p ListConferenceEmailsParams) (MailLogPage, error) {
 	confID, err := s.chair(ctx, slug)
+	if err != nil {
+		return MailLogPage{}, err
+	}
+	hidden, err := s.conflictedSubmissions(ctx, confID)
 	if err != nil {
 		return MailLogPage{}, err
 	}
@@ -370,12 +394,14 @@ func (s *Service) ListEmails(ctx context.Context, slug string, p ListConferenceE
 		search = likeEscape(strings.TrimSpace(*p.Search))
 	}
 	rows, err := s.q.ListConferenceEmails(ctx, db.ListConferenceEmailsParams{
-		ConferenceID: confID, TemplateKey: key, Status: status, Search: search, Lim: int32(limit), Off: int32(offset),
+		ConferenceID: confID, TemplateKey: key, Status: status, Search: search, HiddenSubmissionIds: hidden,
+		Lim: int32(limit), Off: int32(offset),
 	})
 	if err != nil {
 		return MailLogPage{}, err
 	}
-	total, err := s.q.CountConferenceEmails(ctx, db.CountConferenceEmailsParams{ConferenceID: confID, TemplateKey: key, Status: status, Search: search})
+	total, err := s.q.CountConferenceEmails(ctx, db.CountConferenceEmailsParams{ConferenceID: confID, TemplateKey: key,
+		Status: status, Search: search, HiddenSubmissionIds: hidden})
 	if err != nil {
 		return MailLogPage{}, err
 	}
@@ -401,11 +427,33 @@ func (s *Service) GetEmail(ctx context.Context, slug string, id uuid.UUID) (Mail
 	if err != nil {
 		return MailLogDetail{}, err
 	}
+	if r.SubmissionID.Valid {
+		hidden, err := s.conflictedSubmissions(ctx, confID)
+		if err != nil {
+			return MailLogDetail{}, err
+		}
+		if slices.Contains(hidden, r.SubmissionID.UUID) {
+			return MailLogDetail{}, httpx.ErrNotFound
+		}
+	}
+	body := r.BodyText
+	if r.TemplateKey == "committee_invitation" {
+		body = redactInvitationTokens(body)
+	}
 	return MailLogDetail{
-		Id: r.ID, TemplateKey: r.TemplateKey, To: nonNil(r.ToAddresses), Cc: nonNil(r.CcAddresses), Subject: r.Subject, Body: r.BodyText,
+		Id: r.ID, TemplateKey: r.TemplateKey, To: nonNil(r.ToAddresses), Cc: nonNil(r.CcAddresses), Subject: r.Subject, Body: body,
 		Status: MailLogDetailStatus(r.Status), Error: r.Error, SubmissionId: nullID(r.SubmissionID), CreatedAt: r.CreatedAt,
 		SentAt: r.SentAt, AttachmentCount: len(r.AttachmentDocumentIds),
 	}, nil
+}
+
+// invitationLink matches the accept link of a committee invitation (/invitations/<token>).
+var invitationLink = regexp.MustCompile(`/invitations/[^\s/?#"'<>]+`)
+
+// redactInvitationTokens hides invitation tokens: anyone holding the link could accept the
+// invitation in the invitee's place, so the email log never shows it.
+func redactInvitationTokens(body string) string {
+	return invitationLink.ReplaceAllString(body, "/invitations/…")
 }
 
 func nullID(id uuid.NullUUID) *uuid.UUID {

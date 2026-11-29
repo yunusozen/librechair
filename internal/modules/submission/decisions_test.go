@@ -183,8 +183,9 @@ func TestNotifyAndMasking(t *testing.T) {
 	if !rows[0].ChangedSinceNotified || rows[0].NotifiedAt == nil || !rows[0].HasCameraReady {
 		t.Fatalf("changed row: %+v", rows[0])
 	}
+	// (camera-ready permission follows the notified decision only, so it must not flip either)
 	got, _ = e.svc.Get(f.authCtx, f.a.Id)
-	if got.Status != submission.SubStatusAccepted || got.DecisionNote != "Congrats" || got.Permissions.CanUploadCameraReady {
+	if got.Status != submission.SubStatusAccepted || got.DecisionNote != "Congrats" || !got.Permissions.CanUploadCameraReady {
 		t.Fatalf("author after change: %+v", got)
 	}
 	// a note-only change also counts

@@ -59,6 +59,8 @@ func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
 	analyzer, aiOpts := ai.AnalyzerFromConfig(cfg)
 	a.AI = ai.NewModule(ai.NewService(pool, q, a.Conference.Service, a.Submission.Service, a.Conference.Resolver(), analyzer, aiOpts), q, bus)
 	a.Review.Service.SetAIReader(a.AI.Service)
+	a.Submission.Service.SetConflictChecker(a.Review.Service)
+	a.AI.Service.SetConflictChecker(a.Review.Service)
 	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
 	a.Notify.Service.SetDeps(notification.Deps{Conferences: a.Conference.Service, Resolver: a.Conference.Resolver(),
 		Submissions: a.Submission.Service, People: a.Identity.Service})
@@ -102,6 +104,12 @@ func (a *App) Router(spa fs.FS) http.Handler {
 	return r
 }
 
+// spaCSP restricts what the React app may load: own scripts only, Google Fonts, data/blob images,
+// blob frames (PDF previews), no plugins, no framing by other sites.
+const spaCSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+	"font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; frame-src 'self' blob:; " +
+	"connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
 // spaHandler serves built assets and falls back to index.html for client-side routes.
 func spaHandler(spa fs.FS) http.Handler {
 	files := http.FileServerFS(spa)
@@ -124,6 +132,7 @@ func spaHandler(spa fs.FS) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-cache")
+		w.Header().Set("Content-Security-Policy", spaCSP)
 		_, _ = w.Write(index)
 	})
 }

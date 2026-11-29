@@ -466,11 +466,29 @@ func assignmentSummary(c confinfo.Conference, sub subinfo.Submission, a db.Revie
 	}
 }
 
-// revPaper is the reviewer-facing paper; authors are omitted for double-blind conferences unless
-// withAuthors (chairs). Author emails are never included.
-func revPaper(c confinfo.Conference, sub subinfo.Submission, withAuthors bool) RevPaper {
+// pcStatus is the paper status shown to PC members and to chairs conflicted with the paper: the
+// decision as notified to the authors ("submitted" until then), never the recorded one, so a PC
+// member who authored the paper cannot learn an un-notified decision.
+func pcStatus(sub subinfo.Submission) string {
+	switch {
+	case sub.Status == subWithdrawn:
+		return subWithdrawn
+	case sub.NotifiedStatus != "":
+		return sub.NotifiedStatus
+	}
+	return "submitted"
+}
+
+// revPaper is the paper as shown in review screens. chairView (non-conflicted chairs) includes the
+// authors and the recorded status; otherwise (reviewers) authors are omitted for double-blind
+// conferences and the status is the notified one (pcStatus). Author emails are never included.
+func revPaper(c confinfo.Conference, sub subinfo.Submission, chairView bool) RevPaper {
+	status := pcStatus(sub)
+	if chairView {
+		status = sub.Status
+	}
 	p := RevPaper{SubmissionId: sub.ID, Number: sub.Number, Title: sub.Title, Abstract: sub.Abstract,
-		Keywords: nonNil(sub.Keywords), Topics: []RevNamed{}, Status: sub.Status}
+		Keywords: nonNil(sub.Keywords), Topics: []RevNamed{}, Status: status}
 	if sub.TrackID.Valid {
 		for _, t := range c.Tracks {
 			if t.ID == sub.TrackID.UUID {
@@ -485,7 +503,7 @@ func revPaper(c confinfo.Conference, sub subinfo.Submission, withAuthors bool) R
 			}
 		}
 	}
-	if withAuthors || c.BlindReview != blindDouble {
+	if chairView || c.BlindReview != blindDouble {
 		authors := make([]RevAuthor, 0, len(sub.Authors))
 		for _, a := range sub.Authors {
 			authors = append(authors, RevAuthor{Name: strings.TrimSpace(a.FullName()), Affiliation: a.Affiliation, Country: a.Country})

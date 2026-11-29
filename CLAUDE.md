@@ -33,6 +33,10 @@ web/src/features/<area>/   React feature folders
 - Schema names in a module's OpenAPI file are prefixed per module where collision is possible.
 - After changing SQL or OpenAPI: `make gen`. Before finishing: `make check` (vet + test + web typecheck).
 
+## Deployment
+- Docker: `Dockerfile` (one image: serve | worker), `docker-compose.yml` (app, worker, db, gotenberg, optional caddy), `deploy/env.example`.
+- Docs: `docs/DEPLOYMENT.md` (operators), `docs/USER-GUIDE.md` (organisers).
+
 ## Commands
 - `make dev-db` (local Postgres must be running), `make migrate`, `make gen`, `make run`, `make web-dev`, `make test`, `make check`
 - Local Postgres: `LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@17 start`

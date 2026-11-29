@@ -19,13 +19,18 @@ type Submission struct {
 	Keywords     []string
 	TrackID      uuid.NullUUID
 	TopicIDs     []uuid.UUID
-	Status       string // submitted | accepted | rejected | withdrawn
+	Status       string // RECORDED status (chairs' view): submitted | accepted | rejected | withdrawn
 	SubmitterID  uuid.UUID
-	DecisionNote string
-	Presented    bool
-	Authors      []Author
-	Files        []File // newest version first within each kind (paper, supplementary, camera_ready)
-	CreatedAt    time.Time
+	DecisionNote string // recorded note (chairs' view)
+	// Decision as last notified to the authors: "" (never notified) | accepted | rejected.
+	// Anything shown to authors, or derived for them (letters, bulk audiences), must use this.
+	NotifiedStatus     string
+	NotifiedNote       string
+	DecisionNotifiedAt *time.Time
+	Presented          bool
+	Authors            []Author
+	Files              []File // newest version first within each kind (paper, supplementary, camera_ready)
+	CreatedAt          time.Time
 }
 
 type Author struct {

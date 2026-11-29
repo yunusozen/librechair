@@ -333,3 +333,66 @@ func TestDeliveryAttachments(t *testing.T) {
 		t.Fatal("not marked sent")
 	}
 }
+
+// Security fixes: conflicted chairs do not see emails about their papers (reviewer names), invitation
+// tokens are redacted in the log, and bulk decision audiences follow the notified decision.
+func TestEmailLogConflictsTokensAndNotifiedAudiences(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	sam := w.user("sam@example.org", "Sam", "Submitter")
+	paper := w.sub("submitted", sam.ID, author("Sam", "Submitter", "sam@example.org", true, true))
+	other := w.sub("submitted", sam.ID, author("Ola", "O", "ola@example.org", true, true))
+	if got, err := w.svc.submissionByNumber(ctx, w.conf.ID, paper.Number); err != nil || got.UUID != paper.ID {
+		t.Fatalf("submissionByNumber: %v %v", got, err)
+	}
+	if got, _ := w.svc.submissionByNumber(ctx, w.conf.ID, 999); got.Valid {
+		t.Fatal("unknown number resolved")
+	}
+	conf := uuid.NullUUID{UUID: w.conf.ID, Valid: true}
+	for _, e := range []Email{
+		{ConferenceID: conf, SubmissionID: uuid.NullUUID{UUID: paper.ID, Valid: true}, TemplateKey: "review_assigned", To: []string{"rev@example.org"}, Subject: "Review #1", Body: "r1"},
+		{ConferenceID: conf, SubmissionID: uuid.NullUUID{UUID: other.ID, Valid: true}, TemplateKey: "review_assigned", To: []string{"rev@example.org"}, Subject: "Review #2", Body: "r2"},
+		{ConferenceID: conf, TemplateKey: "committee_invitation", To: []string{"pc@example.org"}, Subject: "Invitation",
+			Body: "Accept here:\nhttp://site/invitations/abc-SECRET_token.1\n"},
+	} {
+		if err := w.svc.EnqueueNow(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	chairID := auth.UserFrom(w.chair).ID
+	w.conflicts[chairID] = []uuid.UUID{paper.ID}
+	page, err := w.svc.ListEmails(w.chair, w.conf.Slug, ListConferenceEmailsParams{})
+	if err != nil || page.Total != 2 || len(page.Items) != 2 {
+		t.Fatalf("conflicted list: %+v %v", page, err)
+	}
+	for _, it := range page.Items {
+		if it.Subject == "Review #1" {
+			t.Fatal("email about a conflicted paper listed")
+		}
+	}
+	var id uuid.UUID
+	_ = w.pool.QueryRow(ctx, `SELECT id FROM outgoing_emails WHERE body_text = 'r1'`).Scan(&id)
+	if _, err := w.svc.GetEmail(w.chair, w.conf.Slug, id); !errors.Is(err, httpx.ErrNotFound) {
+		t.Fatalf("conflicted detail: %v", err)
+	}
+	delete(w.conflicts, chairID)
+	if d, err := w.svc.GetEmail(w.chair, w.conf.Slug, id); err != nil || d.Body != "r1" {
+		t.Fatalf("unconflicted detail: %+v %v", d, err)
+	}
+	_ = w.pool.QueryRow(ctx, `SELECT id FROM outgoing_emails WHERE template_key = 'committee_invitation'`).Scan(&id)
+	d, err := w.svc.GetEmail(w.chair, w.conf.Slug, id)
+	if err != nil || strings.Contains(d.Body, "SECRET") || !strings.Contains(d.Body, "http://site/invitations/…\n") {
+		t.Fatalf("invitation token not redacted: %q %v", d.Body, err)
+	}
+
+	// recorded but not notified: still undecided for bulk email
+	recorded := w.sub("accepted", sam.ID, author("Rec", "R", "rec@example.org", true, true))
+	w.subs[len(w.subs)-1].NotifiedStatus = ""
+	_ = recorded
+	for a, want := range map[MailAudience]int{AcceptedAuthors: 0, Presenters: 0, UndecidedAuthors: 3} {
+		res, err := w.svc.SendBulk(w.chair, w.conf.Slug, SendBulkEmailJSONBody{Audience: a, Subject: "s", Body: "b", DryRun: true})
+		if err != nil || res.Recipients != want {
+			t.Fatalf("%s: %+v %v (want %d)", a, res, err, want)
+		}
+	}
+}

@@ -34,8 +34,10 @@ type world struct {
 	members []confinfo.Member
 	pending []uuid.UUID
 	reviews map[uuid.UUID][]reviewinfo.AuthorReview
-	chair   context.Context
-	mail    *captureMailer
+	// conflicts: submissions each user is conflicted with (reviewinfo.ConflictedSubmissionIDs)
+	conflicts map[uuid.UUID][]uuid.UUID
+	chair     context.Context
+	mail      *captureMailer
 }
 
 type captureMailer struct{ sent []mailer.Message }
@@ -47,7 +49,8 @@ func (m *captureMailer) Send(_ context.Context, msg mailer.Message) error {
 
 func newWorld(t *testing.T) *world {
 	pool := testutil.DB(t)
-	w := &world{t: t, pool: pool, users: map[uuid.UUID]identity.PublicUser{}, reviews: map[uuid.UUID][]reviewinfo.AuthorReview{}, mail: &captureMailer{}}
+	w := &world{t: t, pool: pool, users: map[uuid.UUID]identity.PublicUser{}, reviews: map[uuid.UUID][]reviewinfo.AuthorReview{},
+		conflicts: map[uuid.UUID][]uuid.UUID{}, mail: &captureMailer{}}
 	cr := time.Date(2027, 5, 3, 20, 59, 0, 0, time.UTC)
 	w.conf = confinfo.Conference{ID: uuid.New(), Slug: "icai-2027", Name: "International Conference on AI", Acronym: "ICAI 2027",
 		Timezone: "Europe/Istanbul", AuthorsSeeReviews: true, CameraReadyDeadline: &cr}
@@ -97,6 +100,9 @@ func author(first, last, email string, corresponding, presenter bool) subinfo.Au
 func (w *world) sub(status string, submitter uuid.UUID, authors ...subinfo.Author) subinfo.Submission {
 	s := subinfo.Submission{ID: uuid.New(), ConferenceID: w.conf.ID, Number: len(w.subs) + 1, Title: "Paper " + status,
 		Status: status, SubmitterID: submitter, Authors: authors}
+	if status == "accepted" || status == "rejected" {
+		s.NotifiedStatus = status // decided papers of the fixture are notified (bulk audiences use NotifiedStatus)
+	}
 	w.exec(`INSERT INTO submissions (id, conference_id, number, title, abstract, submitter_id, status) VALUES ($1, $2, $3, $4, '', $5, $6)`,
 		s.ID, s.ConferenceID, s.Number, s.Title, submitter, status)
 	w.subs = append(w.subs, s)
@@ -139,7 +145,9 @@ func (r resolver) Resolve(ctx context.Context, slug string) (authz.Roles, error)
 
 type subDir struct{ w *world }
 
-func (d subDir) ByConference(context.Context, uuid.UUID) ([]subinfo.Submission, error) { return d.w.subs, nil }
+func (d subDir) ByConference(context.Context, uuid.UUID) ([]subinfo.Submission, error) {
+	return d.w.subs, nil
+}
 func (d subDir) ByID(_ context.Context, id uuid.UUID) (subinfo.Submission, error) {
 	for _, s := range d.w.subs {
 		if s.ID == id {
@@ -169,4 +177,9 @@ type reviewFake struct{ w *world }
 func (r reviewFake) ForAuthors(_ context.Context, id uuid.UUID) ([]reviewinfo.AuthorReview, error) {
 	return r.w.reviews[id], nil
 }
-func (r reviewFake) PendingReviewerIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) { return r.w.pending, nil }
+func (r reviewFake) PendingReviewerIDs(context.Context, uuid.UUID) ([]uuid.UUID, error) {
+	return r.w.pending, nil
+}
+func (r reviewFake) ConflictedSubmissionIDs(_ context.Context, _ uuid.UUID, userID uuid.UUID) ([]uuid.UUID, error) {
+	return r.w.conflicts[userID], nil
+}

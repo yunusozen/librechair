@@ -29,4 +29,8 @@ type Reader interface {
 	// PendingReviewerIDs returns PC members of the conference with at least one non-declined,
 	// unsubmitted assignment on an active paper.
 	PendingReviewerIDs(ctx context.Context, conferenceID uuid.UUID) ([]uuid.UUID, error)
+	// ConflictedSubmissionIDs returns the submissions of the conference the user is conflicted with:
+	// hard conflicts (submitter or listed author) and stored conflicts of any source.
+	// Used to hide paper-specific information (e.g. review emails in the log) from conflicted chairs.
+	ConflictedSubmissionIDs(ctx context.Context, conferenceID, userID uuid.UUID) ([]uuid.UUID, error)
 }

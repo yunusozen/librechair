@@ -41,6 +41,7 @@ type Config struct {
 	AIMaxPDFMB      int
 
 	RunWorkerInProcess bool // serve also processes background jobs (small installs, dev)
+	TrustProxy         bool // honour X-Forwarded-For (only behind a reverse proxy)
 }
 
 func (c Config) IsDev() bool { return c.Env != "production" }
@@ -75,6 +76,7 @@ func Load() (Config, error) {
 		AIModel:            get("AI_MODEL", "claude-opus-5-5"),
 		AIEffort:           get("AI_EFFORT", "high"),
 		RunWorkerInProcess: getBool("RUN_WORKER_IN_PROCESS", true),
+		TrustProxy:         getBool("TRUST_PROXY", false),
 	}
 	c.SecureCookies = getBool("SECURE_COOKIES", !c.IsDev())
 	c.MailLogOnly = getBool("MAIL_LOG_ONLY", c.SMTPHost == "")

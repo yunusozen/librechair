@@ -89,7 +89,9 @@ func (s *Service) publicURL(token uuid.UUID) string {
 	return s.cfg.SiteURL + "/api/public/documents/" + token.String() + "/pdf"
 }
 
-func (s *Service) verifyURL(token uuid.UUID) string { return s.cfg.SiteURL + "/verify/" + token.String() }
+func (s *Service) verifyURL(token uuid.UUID) string {
+	return s.cfg.SiteURL + "/verify/" + token.String()
+}
 
 // --- acceptance letters ---
 
@@ -103,12 +105,7 @@ func (s *Service) IssueLetters(ctx context.Context, slug string, in DocIssueInpu
 		return DocIssueResult{}, err
 	}
 	res := newResult()
-	targets := selectSubs(all, in.SubmissionIds, func(sub subinfo.Submission) string {
-		if sub.Status != "accepted" {
-			return "The paper is not accepted."
-		}
-		return ""
-	}, &res)
+	targets := selectSubs(all, in.SubmissionIds, letterIneligible, &res)
 	if len(targets) > maxPerCall {
 		return DocIssueResult{}, tooMany()
 	}
@@ -135,6 +132,26 @@ func (s *Service) IssueLetters(ctx context.Context, slug string, in DocIssueInpu
 		}
 	}
 	return res, nil
+}
+
+// notifiedAccepted: the authors have been told the paper is accepted, and that is still the decision.
+// Documents are derived for the authors, so they follow the notified decision, never the recorded one
+// (which chairs may change freely before notifying).
+func notifiedAccepted(sub subinfo.Submission) bool {
+	return sub.Status != "withdrawn" && sub.NotifiedStatus == "accepted"
+}
+
+// letterIneligible returns why no acceptance letter can be issued for sub ("" when one can).
+func letterIneligible(sub subinfo.Submission) string {
+	switch {
+	case sub.Status == "withdrawn":
+		return "The paper was withdrawn."
+	case sub.NotifiedStatus == "accepted":
+		return ""
+	case sub.Status == "accepted":
+		return "Acceptance not yet notified to the authors."
+	}
+	return "The paper is not accepted."
 }
 
 // letterRecipients: submitter and corresponding authors (de-duplicated).
@@ -264,8 +281,8 @@ func (s *Service) IssueCertificates(ctx context.Context, slug string, in DocIssu
 	}
 	res := newResult()
 	targets := selectSubs(all, in.SubmissionIds, func(sub subinfo.Submission) string {
-		if sub.Status == "withdrawn" {
-			return "The paper was withdrawn."
+		if reason := letterIneligible(sub); reason != "" {
+			return reason
 		}
 		if !sub.Presented {
 			return "The paper is not marked as presented."
@@ -455,8 +472,16 @@ func eventKey(e events.DecisionNotified) string {
 }
 
 // onDecision issues (or re-issues) and emails the acceptance letter of a newly accepted paper.
-// A redelivered event finds its letter by event key and does nothing.
+// A redelivered event finds its letter by event key and does nothing. A notified rejection revokes
+// the paper's letters and certificates (a decision changed after an earlier acceptance).
 func (s *Service) onDecision(ctx context.Context, e events.DecisionNotified) error {
+	if e.Decision == "rejected" {
+		revoked, err := s.q.RevokeSubmissionDocuments(ctx, e.SubmissionID) // idempotent
+		if err == nil && len(revoked) > 0 {
+			slog.InfoContext(ctx, "document: rejection notified, documents revoked", "submission", e.SubmissionID, "count", len(revoked))
+		}
+		return err
+	}
 	if e.Decision != "accepted" {
 		return nil
 	}
@@ -471,7 +496,7 @@ func (s *Service) onDecision(ctx context.Context, e events.DecisionNotified) err
 	if err != nil {
 		return err
 	}
-	if sub.Status != "accepted" {
+	if sub.Status != "accepted" || !notifiedAccepted(sub) {
 		return nil // decision changed since; the chairs will notify again
 	}
 	c, err := s.confs.ByID(ctx, e.ConferenceID)
@@ -485,7 +510,8 @@ func (s *Service) onDecision(ctx context.Context, e events.DecisionNotified) err
 	_, err = s.issueLetter(ctx, c, t, sub, true, key)
 	var te templateError
 	if isUnavailable(err) || errors.As(err, &te) {
-		// Retrying cannot help; the chairs can issue the letter from the documents page.
+		// Retrying cannot help (renderer missing, or the template fails or exceeds its output/time
+		// limits); the chairs can fix the template and issue the letter from the documents page.
 		slog.WarnContext(ctx, "document: automatic acceptance letter not issued", "submission", sub.ID, "err", err)
 		return nil
 	}

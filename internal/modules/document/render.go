@@ -1,7 +1,6 @@
 package document
 
 import (
-	"bytes"
 	"context"
 	"embed"
 	"encoding/base64"
@@ -103,14 +102,19 @@ type templateError struct{ err error }
 
 func (e templateError) Error() string { return e.err.Error() }
 
-// renderHTML executes the body template and wraps it in a complete page.
-func renderHTML(body, css string, landscape bool, data Data) (string, error) {
+// renderHTML executes the body template (bounded in size and time, templimit.go), removes anything
+// that could make the renderer fetch or navigate (sanitize.go) and wraps it in a complete page.
+func renderHTML(ctx context.Context, body, css string, landscape bool, data Data) (string, error) {
 	t, err := template.New("document").Parse(body)
 	if err != nil {
 		return "", templateError{err}
 	}
-	var b bytes.Buffer
-	if err := t.Execute(&b, data); err != nil {
+	out, err := newDocGuard(ctx, data).execute(t, data)
+	if err != nil {
+		return "", templateError{err}
+	}
+	clean, err := sanitizeBody(out)
+	if err != nil {
 		return "", templateError{err}
 	}
 	var page strings.Builder
@@ -121,7 +125,7 @@ func renderHTML(body, css string, landscape bool, data Data) (string, error) {
 	if data.BackgroundURL != "" {
 		page.WriteString(`<img class="lc-background" src="` + template.HTMLEscapeString(string(data.BackgroundURL)) + `" alt="">`)
 	}
-	page.Write(b.Bytes())
+	page.WriteString(clean)
 	page.WriteString("</body></html>")
 	return page.String(), nil
 }
@@ -137,13 +141,13 @@ type tmpl struct {
 	SignatureURL  template.URL
 }
 
-func (t tmpl) page(d Data) (string, error) {
+func (t tmpl) page(ctx context.Context, d Data) (string, error) {
 	d.BackgroundURL, d.SignatureURL, d.SignerName, d.SignerTitle = t.BackgroundURL, t.SignatureURL, t.SignerName, t.SignerTitle
-	return renderHTML(t.HTML, t.CSS, t.Landscape, d)
+	return renderHTML(ctx, t.HTML, t.CSS, t.Landscape, d)
 }
 
 func (s *Service) renderPDF(ctx context.Context, t tmpl, d Data) ([]byte, error) {
-	html, err := t.page(d)
+	html, err := t.page(ctx, d)
 	if err != nil {
 		return nil, err
 	}
@@ -231,7 +235,7 @@ func (s *Service) validateHTML(kind DocKind, in DocTemplateInput) error {
 	}
 	if len(fields) == 0 {
 		t := tmpl{Kind: kind, HTML: in.Html, CSS: in.Css, Landscape: in.Landscape, SignerName: in.SignerName, SignerTitle: in.SignerTitle}
-		if _, err := t.page(s.sampleData(kind)); err != nil {
+		if _, err := t.page(context.Background(), s.sampleData(kind)); err != nil {
 			fields["html"] = err.Error()
 		}
 	}

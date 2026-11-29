@@ -115,6 +115,9 @@ func author(first, email string, corresponding, presenter bool) subinfo.Author {
 func (w *world) sub(status string, presented bool, submitter uuid.UUID, authors ...subinfo.Author) subinfo.Submission {
 	s := subinfo.Submission{ID: uuid.New(), ConferenceID: w.conf.ID, Number: len(w.subs) + 1, Title: "Paper " + status,
 		Status: status, Presented: presented, SubmitterID: submitter, Authors: authors}
+	if status == "accepted" || status == "rejected" {
+		s.NotifiedStatus = status // decided papers of the fixture are notified (documents follow NotifiedStatus)
+	}
 	w.exec(`INSERT INTO submissions (id, conference_id, number, title, abstract, submitter_id, status, presented) VALUES ($1, $2, $3, $4, '', $5, $6, $7)`,
 		s.ID, s.ConferenceID, s.Number, s.Title, submitter, status, presented)
 	for _, a := range authors {
@@ -139,8 +142,10 @@ func (d confDir) ByID(_ context.Context, id uuid.UUID) (confinfo.Conference, err
 	}
 	return d.w.conf, nil
 }
-func (d confDir) ChairEmails(context.Context, uuid.UUID) ([]string, error)                 { return nil, nil }
-func (d confDir) CommitteeMembers(context.Context, uuid.UUID) ([]confinfo.Member, error) { return nil, nil }
+func (d confDir) ChairEmails(context.Context, uuid.UUID) ([]string, error) { return nil, nil }
+func (d confDir) CommitteeMembers(context.Context, uuid.UUID) ([]confinfo.Member, error) {
+	return nil, nil
+}
 
 type resolver struct{ w *world }
 
@@ -155,7 +160,9 @@ func (r resolver) Resolve(ctx context.Context, slug string) (authz.Roles, error)
 
 type subDir struct{ w *world }
 
-func (d subDir) ByConference(context.Context, uuid.UUID) ([]subinfo.Submission, error) { return d.w.subs, nil }
+func (d subDir) ByConference(context.Context, uuid.UUID) ([]subinfo.Submission, error) {
+	return d.w.subs, nil
+}
 func (d subDir) ByID(_ context.Context, id uuid.UUID) (subinfo.Submission, error) {
 	for _, s := range d.w.subs {
 		if s.ID == id {
@@ -462,10 +469,16 @@ func TestAutoLetterIdempotent(t *testing.T) {
 	if w.count(`SELECT count(*) FROM issued_documents WHERE emailed_at IS NOT NULL`) != 1 {
 		t.Fatal("emailed_at")
 	}
-	// rejected decisions and unavailable renderers do nothing (and do not fail the event)
+	// a notified rejection revokes the letter (idempotently); unavailable renderers do nothing
+	// (and do not fail the event)
 	e.Decision = "rejected"
-	if err := w.svc.onDecision(ctx, e); err != nil {
-		t.Fatal(err)
+	for i := 0; i < 2; i++ {
+		if err := w.svc.onDecision(ctx, e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if w.count(`SELECT count(*) FROM issued_documents WHERE submission_id = $1 AND revoked_at IS NULL`, acc.ID) != 0 {
+		t.Fatal("letter of a rejected paper not revoked")
 	}
 	e.Decision, e.Note = "accepted", "new notification"
 	w.render.unavailable = true

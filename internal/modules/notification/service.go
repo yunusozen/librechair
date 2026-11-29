@@ -158,17 +158,15 @@ func renderOverride(subjectSrc, bodySrc string, data any) (subject, body string,
 	return subject, body, nil
 }
 
-// renderStrict parses and executes one template; a key missing from data is an error.
+// renderStrict parses and executes one chair-edited template; a key missing from data is an error.
+// Output size, loop iterations and time are bounded (templimit.go).
 func renderStrict(name, src string, data any) (string, error) {
+	g := newGuard(maxEmailOutput)
 	t, err := template.New(name).Option("missingkey=error").Parse(src)
 	if err != nil {
 		return "", err
 	}
-	var b bytes.Buffer
-	if err := t.Execute(&b, data); err != nil {
-		return "", err
-	}
-	return b.String(), nil
+	return g.execute(t, data)
 }
 
 // render renders template name. Conference-scoped emails use the conference's override from

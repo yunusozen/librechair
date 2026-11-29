@@ -48,8 +48,10 @@ var rateLimited = map[string]bool{
 func (m *Module) Routes(r chi.Router) {
 	limit := httpx.RateLimit(20, 10)
 	HandlerWithOptions(m.h, ChiServerOptions{
-		BaseRouter:       r,
-		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) { httpx.WriteError(w, r, httpx.BadRequest(err.Error())) },
+		BaseRouter: r,
+		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			httpx.WriteError(w, r, httpx.BadRequest(err.Error()))
+		},
 		Middlewares: []MiddlewareFunc{func(next http.Handler) http.Handler {
 			limited := limit(next)
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

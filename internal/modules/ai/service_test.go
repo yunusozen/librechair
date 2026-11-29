@@ -515,3 +515,39 @@ func do(h http.Handler, ctx context.Context, method, path string) *httptest.Resp
 	h.ServeHTTP(rec, req)
 	return rec
 }
+
+// Security: chairs get no AI analysis of papers they are conflicted with (author or stored conflict).
+func TestSecurityOKConflictedChairAI(t *testing.T) {
+	e := setup(t, available())
+	e.svc.SetConflictChecker(e.rev)
+	stored := e.submit("A Paper The Chair Is Conflicted With", pdf(200))
+	chair := auth.UserFrom(e.chairCtx)
+	e.exec(`INSERT INTO conflicts (submission_id, user_id, source, reason) VALUES ($1, $2, 'chair', 'same lab')`, stored.Id, chair.ID)
+	in := submission.SubInput{Title: "A Paper Written By The Chair", Abstract: strings.Repeat("This paper studies automated reviewing. ", 3),
+		Keywords: []string{"reviewing"}, TopicIds: []uuid.UUID{e.topic},
+		Authors: []submission.SubAuthorInput{{FirstName: "Cem", LastName: "Test", Email: "chair@example.org", Affiliation: "Cem Univ", IsCorresponding: true}}}
+	body := pdf(200)
+	own, err := e.subs.Create(e.chairCtx, e.slug, in, &submission.Upload{Name: "paper.pdf", Size: int64(len(body)), Body: bytes.NewReader(body)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := e.submit("A Paper Without Any Conflict", pdf(200))
+	for _, id := range []uuid.UUID{stored.Id, own.Id} {
+		if _, err := e.svc.Get(e.chairCtx, e.slug, id); code(err) != "conflict" {
+			t.Errorf("get analysis of conflicted paper: %v", err)
+		}
+		if err := e.svc.Rerun(e.chairCtx, e.slug, id); code(err) != "conflict" {
+			t.Errorf("rerun analysis of conflicted paper: %v", err)
+		}
+	}
+	if _, err := e.svc.Get(e.chairCtx, e.slug, other.Id); err != nil {
+		t.Errorf("get analysis of unconflicted paper: %v", err)
+	}
+	ov, err := e.svc.List(e.chairCtx, e.slug)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ov.Items) != 1 || ov.Items[0].SubmissionId != other.Id {
+		t.Errorf("overview lists conflicted papers: %+v", ov.Items)
+	}
+}
