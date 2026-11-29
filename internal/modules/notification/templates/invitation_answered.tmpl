@@ -1,0 +1,9 @@
+{{define "subject"}}{{.Acronym}}: {{.InviteeName}} {{if .Accepted}}accepted{{else}}declined{{end}} the committee invitation{{end}}
+{{define "body"}}Hello,
+
+{{.InviteeName}} ({{.Email}}) has {{if .Accepted}}accepted{{else}}declined{{end}} the invitation to join the committee of {{.Acronym}}.
+
+Committee overview: {{.Link}}
+
+{{.SiteName}}
+{{end}}

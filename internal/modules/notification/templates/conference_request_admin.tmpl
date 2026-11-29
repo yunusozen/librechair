@@ -1,0 +1,13 @@
+{{define "subject"}}New conference request: {{.Acronym}}{{end}}
+{{define "body"}}Hello,
+
+{{.RequesterName}} ({{.RequesterEmail}}) has asked to host a conference on {{.SiteName}}:
+
+  {{.Name}} ({{.Acronym}})
+
+Please review the request and approve or reject it here:
+
+{{.Link}}
+
+{{.SiteName}}
+{{end}}

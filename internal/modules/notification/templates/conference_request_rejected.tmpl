@@ -1,0 +1,13 @@
+{{define "subject"}}Your conference request: {{.Acronym}}{{end}}
+{{define "body"}}Dear {{.Name}},
+
+Thank you for your interest in hosting {{.ConferenceName}} ({{.Acronym}}) on {{.SiteName}}. Unfortunately, the administrators were not able to approve your request.
+
+Reason given:
+
+{{.Note}}
+
+If you have questions or would like to submit a revised request, please reply to the site administrators or create a new request.
+
+{{.SiteName}}
+{{end}}

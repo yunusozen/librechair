@@ -256,6 +256,46 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 	return i, err
 }
 
+const getUsersByIDs = `-- name: GetUsersByIDs :many
+SELECT id, email, password_hash, first_name, last_name, title, affiliation, country, orcid, is_site_admin, is_active, email_verified_at, last_login_at, created_at, updated_at FROM users WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) GetUsersByIDs(ctx context.Context, ids []uuid.UUID) ([]User, error) {
+	rows, err := q.db.Query(ctx, getUsersByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []User{}
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.PasswordHash,
+			&i.FirstName,
+			&i.LastName,
+			&i.Title,
+			&i.Affiliation,
+			&i.Country,
+			&i.Orcid,
+			&i.IsSiteAdmin,
+			&i.IsActive,
+			&i.EmailVerifiedAt,
+			&i.LastLoginAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const invalidateUserTokens = `-- name: InvalidateUserTokens :exec
 UPDATE user_tokens SET used_at = now() WHERE user_id = $1 AND purpose = $2 AND used_at IS NULL
 `
@@ -268,6 +308,30 @@ type InvalidateUserTokensParams struct {
 func (q *Queries) InvalidateUserTokens(ctx context.Context, arg InvalidateUserTokensParams) error {
 	_, err := q.db.Exec(ctx, invalidateUserTokens, arg.UserID, arg.Purpose)
 	return err
+}
+
+const listSiteAdminEmails = `-- name: ListSiteAdminEmails :many
+SELECT email FROM users WHERE is_site_admin AND is_active ORDER BY email
+`
+
+func (q *Queries) ListSiteAdminEmails(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, listSiteAdminEmails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const markEmailVerified = `-- name: MarkEmailVerified :exec

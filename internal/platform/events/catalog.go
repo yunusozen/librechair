@@ -87,6 +87,7 @@ type CommitteeInvitationAnswered struct {
 	InvitationID uuid.UUID `json:"invitationId"`
 	ConferenceID uuid.UUID `json:"conferenceId"`
 	Acronym      string    `json:"acronym"`
+	Slug         string    `json:"slug"`
 	Email        string    `json:"email"`
 	Name         string    `json:"name"`
 	Accepted     bool      `json:"accepted"`

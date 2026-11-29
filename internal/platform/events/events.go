@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"time"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -84,7 +85,8 @@ type deliveryWorker struct {
 func (w *deliveryWorker) Work(ctx context.Context, job *river.Job[deliveryArgs]) error {
 	h, ok := w.bus.subs[job.Args.Type][job.Args.Subscriber]
 	if !ok {
-		return river.JobCancel(fmt.Errorf("no subscriber %q for %q", job.Args.Subscriber, job.Args.Type))
+		// Probably queued by a newer version during a rolling upgrade; let a process that knows it pick it up.
+		return river.JobSnooze(time.Minute)
 	}
 	return h(ctx, job.Args.Payload)
 }

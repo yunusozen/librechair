@@ -6,3 +6,4 @@ web/dist/*
 /librechair
 *.test
 .DS_Store
+web/tsconfig.tsbuildinfo

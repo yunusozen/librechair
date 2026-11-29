@@ -331,3 +331,54 @@ func (s *Service) CreateAdmin(ctx context.Context, email, password, first, last 
 	}
 	return s.q.SetSiteAdmin(ctx, db.SetSiteAdminParams{ID: u.ID, IsSiteAdmin: true})
 }
+
+// --- read API for other modules ---
+
+// PublicUser is the profile subset other modules may see (no credentials or flags).
+type PublicUser struct {
+	ID          uuid.UUID
+	Email       string
+	FirstName   string
+	LastName    string
+	Title       string
+	Affiliation string
+}
+
+func (u PublicUser) FullName() string { return strings.TrimSpace(u.FirstName + " " + u.LastName) }
+
+func toPublic(u db.User) PublicUser {
+	return PublicUser{ID: u.ID, Email: u.Email, FirstName: u.FirstName, LastName: u.LastName, Title: u.Title, Affiliation: u.Affiliation}
+}
+
+// UsersByIDs returns the users found among ids, keyed by id (unknown ids are absent).
+func (s *Service) UsersByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]PublicUser, error) {
+	out := make(map[uuid.UUID]PublicUser, len(ids))
+	if len(ids) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.GetUsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, u := range rows {
+		out[u.ID] = toPublic(u)
+	}
+	return out, nil
+}
+
+// UserByEmail finds an active account by (case-insensitive) email; httpx.ErrNotFound if none.
+func (s *Service) UserByEmail(ctx context.Context, email string) (PublicUser, error) {
+	u, err := s.q.GetUserByEmail(ctx, normalizeEmail(email))
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !u.IsActive) {
+		return PublicUser{}, httpx.ErrNotFound
+	}
+	if err != nil {
+		return PublicUser{}, err
+	}
+	return toPublic(u), nil
+}
+
+// SiteAdminEmails lists the addresses of all active site administrators.
+func (s *Service) SiteAdminEmails(ctx context.Context) ([]string, error) {
+	return s.q.ListSiteAdminEmails(ctx)
+}

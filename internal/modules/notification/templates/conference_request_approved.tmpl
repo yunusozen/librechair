@@ -1,0 +1,15 @@
+{{define "subject"}}Your conference request was approved: {{.Acronym}}{{end}}
+{{define "body"}}Dear {{.Name}},
+
+Good news: your request to host {{.ConferenceName}} ({{.Acronym}}) on {{.SiteName}} has been approved, and you have been made a chair of the conference.
+{{if .Note}}
+Message from the administrators:
+
+{{.Note}}
+{{end}}
+The conference has been created as a draft and is not yet visible to the public. Open the management page to complete the settings, add tracks and topics, invite your program committee and open submissions:
+
+{{.Link}}
+
+{{.SiteName}}
+{{end}}

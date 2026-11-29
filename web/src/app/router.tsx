@@ -1,4 +1,4 @@
-import { createRootRouteWithContext, createRoute, createRouter, Link, redirect } from "@tanstack/react-router";
+import { createRootRouteWithContext, createRoute, createRouter, lazyRouteComponent, Link, redirect } from "@tanstack/react-router";
 import type { QueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { meQuery } from "@/lib/auth";
@@ -11,6 +11,10 @@ import { VerifyEmailPage } from "@/features/auth/VerifyEmailPage";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { AccountPage } from "@/features/auth/AccountPage";
+import { ConferenceListPage } from "@/features/conference/ConferenceListPage";
+import { ConferencePage, SubmitPlaceholderPage } from "@/features/conference/ConferencePage";
+import { RequestConferencePage } from "@/features/conference/RequestConferencePage";
+import { InvitationPage } from "@/features/conference/InvitationPage";
 
 type Ctx = { queryClient: QueryClient };
 
@@ -39,7 +43,49 @@ const guestOnly = async ({ context }: { context: Ctx }) => {
   if (await context.queryClient.ensureQueryData(meQuery)) throw redirect({ to: "/" });
 };
 
+/** Site administrators only; everyone else goes home. */
+const requireSiteAdmin = async ({ context, location }: { context: Ctx; location: { href: string } }) => {
+  const me = await context.queryClient.ensureQueryData(meQuery);
+  if (!me) throw redirect({ to: "/login", search: { redirect: location.href } });
+  if (!me.isSiteAdmin) throw redirect({ to: "/" });
+};
+
 const tokenSearch = z.object({ token: z.string().optional() });
+
+// Chair area (lazy-loaded): /conferences/$slug/manage/...
+const manageRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/conferences/$slug/manage",
+  beforeLoad: requireAuth,
+  component: lazyRouteComponent(() => import("@/features/chair/ManageLayout"), "ManageLayout"),
+});
+const manageChildren = [
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "/",
+    component: lazyRouteComponent(() => import("@/features/chair/OverviewPage"), "OverviewPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "settings",
+    component: lazyRouteComponent(() => import("@/features/chair/SettingsPage"), "SettingsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "tracks",
+    component: lazyRouteComponent(() => import("@/features/chair/TracksPage"), "TracksPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "committee",
+    component: lazyRouteComponent(() => import("@/features/chair/CommitteePage"), "CommitteePage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "clone",
+    component: lazyRouteComponent(() => import("@/features/chair/ClonePage"), "ClonePage"),
+  }),
+];
 
 const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/", component: HomePage }),
@@ -55,6 +101,29 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/forgot-password", component: ForgotPasswordPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/reset-password", validateSearch: tokenSearch, component: ResetPasswordPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/account", beforeLoad: requireAuth, component: AccountPage }),
+
+  // Conferences (public + signed-in)
+  createRoute({ getParentRoute: () => rootRoute, path: "/conferences", component: ConferenceListPage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/conferences/new-request", beforeLoad: requireAuth, component: RequestConferencePage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/conferences/$slug", component: ConferencePage }),
+  createRoute({ getParentRoute: () => rootRoute, path: "/conferences/$slug/submit", component: SubmitPlaceholderPage }),
+  manageRoute.addChildren(manageChildren),
+  createRoute({ getParentRoute: () => rootRoute, path: "/invitations/$token", component: InvitationPage }),
+
+  // Site administration (lazy-loaded)
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/requests",
+    beforeLoad: requireSiteAdmin,
+    validateSearch: z.object({ status: z.enum(["pending", "approved", "rejected", "all"]).catch("pending").default("pending") }),
+    component: lazyRouteComponent(() => import("@/features/admin/RequestsListPage"), "RequestsListPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/requests/$requestId",
+    beforeLoad: requireSiteAdmin,
+    component: lazyRouteComponent(() => import("@/features/admin/RequestDetailPage"), "RequestDetailPage"),
+  }),
 ];
 
 export function makeRouter(queryClient: QueryClient) {

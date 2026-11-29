@@ -7,6 +7,8 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"io/fs"
+	"path"
 	"text/template"
 
 	"github.com/google/uuid"
@@ -24,7 +26,19 @@ import (
 //go:embed templates/*.tmpl
 var templateFS embed.FS
 
-var systemTemplates = template.Must(template.New("").ParseFS(templateFS, "templates/*.tmpl"))
+// systemTemplates holds one template set per file: every file defines "subject" and "body",
+// so they must not share a namespace (a shared set would keep only the last file's definitions).
+var systemTemplates = func() map[string]*template.Template {
+	files, err := fs.Glob(templateFS, "templates/*.tmpl")
+	if err != nil {
+		panic(err)
+	}
+	out := make(map[string]*template.Template, len(files))
+	for _, f := range files {
+		out[path.Base(f)] = template.Must(template.New(path.Base(f)).ParseFS(templateFS, f))
+	}
+	return out
+}()
 
 type Service struct {
 	pool   *pgxpool.Pool
@@ -73,13 +87,9 @@ func (s *Service) EnqueueNow(ctx context.Context, e Email) error {
 
 // renderSystem renders one of the built-in templates (account emails).
 func renderSystem(name string, data any) (subject, body string, err error) {
-	t := systemTemplates.Lookup(name + ".tmpl")
+	t := systemTemplates[name+".tmpl"]
 	if t == nil {
 		return "", "", fmt.Errorf("unknown template %q", name)
-	}
-	t, err = t.Clone()
-	if err != nil {
-		return "", "", err
 	}
 	var sb, bb bytes.Buffer
 	if err := t.ExecuteTemplate(&sb, "subject", data); err != nil {
@@ -92,13 +102,26 @@ func renderSystem(name string, data any) (subject, body string, err error) {
 }
 
 func (s *Service) sendSystem(ctx context.Context, name, to string, data map[string]any) error {
+	return s.sendSystemTo(ctx, name, uuid.NullUUID{}, []string{to}, data)
+}
+
+// sendSystemTo renders a built-in template into one email addressed to every recipient in to.
+func (s *Service) sendSystemTo(ctx context.Context, name string, conferenceID uuid.NullUUID, to []string, data map[string]any) error {
+	if len(to) == 0 {
+		return nil
+	}
 	data["SiteName"] = s.cfg.SiteName
 	data["SiteURL"] = s.cfg.SiteURL
 	subject, body, err := renderSystem(name, data)
 	if err != nil {
 		return err
 	}
-	return s.EnqueueNow(ctx, Email{TemplateKey: name, To: []string{to}, Subject: subject, Body: body})
+	return s.EnqueueNow(ctx, Email{ConferenceID: conferenceID, TemplateKey: name, To: to, Subject: subject, Body: body})
+}
+
+// CopyTemplates copies a conference's email template overrides to another conference (cloning).
+func (s *Service) CopyTemplates(ctx context.Context, sourceID, newID uuid.UUID) error {
+	return s.q.CopyEmailTemplates(ctx, db.CopyEmailTemplatesParams{NewConferenceID: newID, SourceConferenceID: sourceID})
 }
 
 // --- delivery job ---

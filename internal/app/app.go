@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/librechair/librechair/internal/modules/conference"
 	"github.com/librechair/librechair/internal/modules/identity"
 	"github.com/librechair/librechair/internal/modules/notification"
 	"github.com/librechair/librechair/internal/platform/auth"
@@ -23,12 +24,13 @@ import (
 )
 
 type App struct {
-	Cfg      config.Config
-	Pool     *pgxpool.Pool
-	Queue    *queue.Queue
-	Bus      *events.Bus
-	Identity *identity.Module
-	Notify   *notification.Module
+	Cfg        config.Config
+	Pool       *pgxpool.Pool
+	Queue      *queue.Queue
+	Bus        *events.Bus
+	Identity   *identity.Module
+	Conference *conference.Module
+	Notify     *notification.Module
 }
 
 // New builds every module. work=true lets this process execute background jobs.
@@ -40,6 +42,7 @@ func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
 	}
 	a := &App{Cfg: cfg, Pool: pool, Queue: q, Bus: bus}
 	a.Identity = identity.NewModule(identity.NewService(pool, bus, cfg.SessionTTL), q, cfg.SecureCookies)
+	a.Conference = conference.NewModule(conference.NewService(pool, bus, a.Identity.Service, cfg))
 	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
 
 	if err := q.Build(pool, work, slog.Default()); err != nil {
@@ -64,6 +67,7 @@ func (a *App) Router(spa fs.FS) http.Handler {
 			httpx.JSON(w, 200, map[string]string{"status": "ok"})
 		})
 		a.Identity.Routes(api)
+		a.Conference.Routes(api)
 		api.HandleFunc("/api/*", func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	})
 

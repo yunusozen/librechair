@@ -11,6 +11,22 @@ import (
 	"github.com/google/uuid"
 )
 
+const copyEmailTemplates = `-- name: CopyEmailTemplates :exec
+INSERT INTO email_templates (conference_id, key, subject, body)
+SELECT $1::uuid, key, subject, body FROM email_templates WHERE conference_id = $2::uuid
+ON CONFLICT (conference_id, key) DO NOTHING
+`
+
+type CopyEmailTemplatesParams struct {
+	NewConferenceID    uuid.UUID
+	SourceConferenceID uuid.UUID
+}
+
+func (q *Queries) CopyEmailTemplates(ctx context.Context, arg CopyEmailTemplatesParams) error {
+	_, err := q.db.Exec(ctx, copyEmailTemplates, arg.NewConferenceID, arg.SourceConferenceID)
+	return err
+}
+
 const createOutgoingEmail = `-- name: CreateOutgoingEmail :one
 INSERT INTO outgoing_emails (conference_id, submission_id, template_key, to_addresses, cc_addresses, subject, body_text, attachment_document_ids)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)

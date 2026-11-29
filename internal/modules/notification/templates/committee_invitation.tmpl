@@ -1,0 +1,17 @@
+{{define "subject"}}Invitation to join the {{.Acronym}} committee{{end}}
+{{define "body"}}Dear {{if .Name}}{{.Name}}{{else}}colleague{{end}},
+
+{{.InviterName}} invites you to serve as {{.RoleText}} for {{.ConferenceName}} ({{.Acronym}}).
+{{if .Message}}
+Personal message from {{.InviterName}}:
+
+{{.Message}}
+{{end}}
+Please accept or decline the invitation here:
+
+{{.Link}}
+
+To accept you will need to sign in to {{.SiteName}}, or create a free account if you do not have one yet.
+
+{{.SiteName}}
+{{end}}

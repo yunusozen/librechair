@@ -24,17 +24,19 @@ function TopBar() {
   return (
     <header className="border-b border-line bg-surface/80 backdrop-blur">
       <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link to="/" className="flex items-center gap-2">
+        <Link to="/" className="flex shrink-0 items-center gap-2">
           <span className="grid size-7 place-items-center rounded-md bg-brand font-serif text-sm text-white">L</span>
-          <span className="font-serif text-lg font-semibold tracking-tight">LibreChair</span>
+          <span className="hidden font-serif text-lg font-semibold tracking-tight min-[400px]:inline">LibreChair</span>
         </Link>
         <nav className="flex items-center gap-1 text-sm">
+          <NavLink to="/conferences">Conferences</NavLink>
+          {me?.isSiteAdmin && <NavLink to="/admin/requests">Admin</NavLink>}
           {me ? (
             <UserMenu name={`${me.firstName} ${me.lastName}`} />
           ) : (
             <>
               <NavLink to="/login">Sign in</NavLink>
-              <Link to="/signup" className="ml-1 rounded-md bg-brand px-3 py-1.5 font-medium text-white hover:bg-brand-hover">
+              <Link to="/signup" className="ml-1 whitespace-nowrap rounded-md bg-brand px-3 py-1.5 font-medium text-white hover:bg-brand-hover">
                 Create account
               </Link>
             </>
@@ -47,7 +49,7 @@ function TopBar() {
 
 function NavLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="rounded-md px-3 py-1.5 text-muted hover:bg-brand-soft hover:text-ink" activeProps={{ className: "text-ink" }}>
+    <Link to={to} className="whitespace-nowrap rounded-md px-2 py-1.5 text-muted hover:bg-brand-soft sm:px-3 hover:text-ink" activeProps={{ className: "text-ink" }}>
       {children}
     </Link>
   );

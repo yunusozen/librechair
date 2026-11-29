@@ -7,15 +7,1623 @@ package db
 
 import (
 	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholder = `-- name: Placeholder :one
-SELECT 1
+const addMember = `-- name: AddMember :exec
+INSERT INTO conference_members (conference_id, user_id, role, max_reviews) VALUES ($1, $2, $3, $4)
+ON CONFLICT (conference_id, user_id, role) DO NOTHING
 `
 
-func (q *Queries) Placeholder(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholder)
+type AddMemberParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.UUID
+	Role         string
+	MaxReviews   pgtype.Int2
+}
+
+func (q *Queries) AddMember(ctx context.Context, arg AddMemberParams) error {
+	_, err := q.db.Exec(ctx, addMember,
+		arg.ConferenceID,
+		arg.UserID,
+		arg.Role,
+		arg.MaxReviews,
+	)
+	return err
+}
+
+const addMemberTopics = `-- name: AddMemberTopics :exec
+INSERT INTO member_topics (conference_id, user_id, topic_id)
+SELECT $1::uuid, $2::uuid, unnest($3::uuid[])
+ON CONFLICT DO NOTHING
+`
+
+type AddMemberTopicsParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.UUID
+	TopicIds     []uuid.UUID
+}
+
+func (q *Queries) AddMemberTopics(ctx context.Context, arg AddMemberTopicsParams) error {
+	_, err := q.db.Exec(ctx, addMemberTopics, arg.ConferenceID, arg.UserID, arg.TopicIds)
+	return err
+}
+
+const conferenceSlugExists = `-- name: ConferenceSlugExists :one
+
+SELECT EXISTS (SELECT 1 FROM conferences WHERE slug = $1)
+`
+
+// ---------- conferences ----------
+func (q *Queries) ConferenceSlugExists(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, conferenceSlugExists, slug)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const copyMemberTopics = `-- name: CopyMemberTopics :exec
+INSERT INTO member_topics (conference_id, user_id, topic_id)
+SELECT $1::uuid, mt.user_id, nt.id
+FROM member_topics mt
+JOIN topics ot ON ot.id = mt.topic_id
+JOIN topics nt ON nt.conference_id = $1::uuid AND nt.name = ot.name
+WHERE mt.conference_id = $2::uuid
+  AND EXISTS (SELECT 1 FROM conference_members m WHERE m.conference_id = $1::uuid AND m.user_id = mt.user_id)
+ON CONFLICT DO NOTHING
+`
+
+type CopyMemberTopicsParams struct {
+	NewConferenceID    uuid.UUID
+	SourceConferenceID uuid.UUID
+}
+
+// CopyMemberTopics copies expertise of users who are members of the new conference, matching topics by name.
+func (q *Queries) CopyMemberTopics(ctx context.Context, arg CopyMemberTopicsParams) error {
+	_, err := q.db.Exec(ctx, copyMemberTopics, arg.NewConferenceID, arg.SourceConferenceID)
+	return err
+}
+
+const copyMembers = `-- name: CopyMembers :exec
+INSERT INTO conference_members (conference_id, user_id, role, max_reviews)
+SELECT $1::uuid, user_id, role, max_reviews FROM conference_members
+WHERE conference_id = $2::uuid AND role = ANY($3::text[])
+ON CONFLICT (conference_id, user_id, role) DO NOTHING
+`
+
+type CopyMembersParams struct {
+	NewConferenceID    uuid.UUID
+	SourceConferenceID uuid.UUID
+	Roles              []string
+}
+
+func (q *Queries) CopyMembers(ctx context.Context, arg CopyMembersParams) error {
+	_, err := q.db.Exec(ctx, copyMembers, arg.NewConferenceID, arg.SourceConferenceID, arg.Roles)
+	return err
+}
+
+const copyTopics = `-- name: CopyTopics :exec
+INSERT INTO topics (conference_id, name)
+SELECT $1::uuid, name FROM topics WHERE conference_id = $2::uuid
+`
+
+type CopyTopicsParams struct {
+	NewConferenceID    uuid.UUID
+	SourceConferenceID uuid.UUID
+}
+
+func (q *Queries) CopyTopics(ctx context.Context, arg CopyTopicsParams) error {
+	_, err := q.db.Exec(ctx, copyTopics, arg.NewConferenceID, arg.SourceConferenceID)
+	return err
+}
+
+const copyTracks = `-- name: CopyTracks :exec
+INSERT INTO tracks (conference_id, name, description, position)
+SELECT $1::uuid, name, description, position FROM tracks WHERE conference_id = $2::uuid
+`
+
+type CopyTracksParams struct {
+	NewConferenceID    uuid.UUID
+	SourceConferenceID uuid.UUID
+}
+
+func (q *Queries) CopyTracks(ctx context.Context, arg CopyTracksParams) error {
+	_, err := q.db.Exec(ctx, copyTracks, arg.NewConferenceID, arg.SourceConferenceID)
+	return err
+}
+
+const countChairs = `-- name: CountChairs :one
+SELECT count(*)::int FROM conference_members WHERE conference_id = $1 AND role = 'chair'
+`
+
+func (q *Queries) CountChairs(ctx context.Context, conferenceID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, countChairs, conferenceID)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const countConferenceTopics = `-- name: CountConferenceTopics :one
+SELECT count(*)::int FROM topics WHERE conference_id = $1 AND id = ANY($2::uuid[])
+`
+
+type CountConferenceTopicsParams struct {
+	ConferenceID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) CountConferenceTopics(ctx context.Context, arg CountConferenceTopicsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countConferenceTopics, arg.ConferenceID, arg.Ids)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const createConference = `-- name: CreateConference :one
+INSERT INTO conferences (series_id, name, acronym, slug, description, website, location, contact_email,
+    organizer_institution, start_date, end_date, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, series_id, name, acronym, slug, description, website, location, contact_email, organizer_institution, start_date, end_date, submission_deadline, review_deadline, notification_date, camera_ready_deadline, timezone, status, blind_review, reviewers_per_paper, max_upload_mb, allow_supplementary, authors_see_reviews, pc_see_other_reviews, bidding_open, reminder_days_before, certificate_recipients, ai_enabled, ai_instructions, settings, cloned_from, created_by, created_at, updated_at
+`
+
+type CreateConferenceParams struct {
+	SeriesID             uuid.NullUUID
+	Name                 string
+	Acronym              string
+	Slug                 string
+	Description          string
+	Website              string
+	Location             string
+	ContactEmail         string
+	OrganizerInstitution string
+	StartDate            pgtype.Date
+	EndDate              pgtype.Date
+	CreatedBy            uuid.NullUUID
+}
+
+func (q *Queries) CreateConference(ctx context.Context, arg CreateConferenceParams) (Conference, error) {
+	row := q.db.QueryRow(ctx, createConference,
+		arg.SeriesID,
+		arg.Name,
+		arg.Acronym,
+		arg.Slug,
+		arg.Description,
+		arg.Website,
+		arg.Location,
+		arg.ContactEmail,
+		arg.OrganizerInstitution,
+		arg.StartDate,
+		arg.EndDate,
+		arg.CreatedBy,
+	)
+	var i Conference
+	err := row.Scan(
+		&i.ID,
+		&i.SeriesID,
+		&i.Name,
+		&i.Acronym,
+		&i.Slug,
+		&i.Description,
+		&i.Website,
+		&i.Location,
+		&i.ContactEmail,
+		&i.OrganizerInstitution,
+		&i.StartDate,
+		&i.EndDate,
+		&i.SubmissionDeadline,
+		&i.ReviewDeadline,
+		&i.NotificationDate,
+		&i.CameraReadyDeadline,
+		&i.Timezone,
+		&i.Status,
+		&i.BlindReview,
+		&i.ReviewersPerPaper,
+		&i.MaxUploadMb,
+		&i.AllowSupplementary,
+		&i.AuthorsSeeReviews,
+		&i.PcSeeOtherReviews,
+		&i.BiddingOpen,
+		&i.ReminderDaysBefore,
+		&i.CertificateRecipients,
+		&i.AiEnabled,
+		&i.AiInstructions,
+		&i.Settings,
+		&i.ClonedFrom,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createConferenceRequest = `-- name: CreateConferenceRequest :one
+
+INSERT INTO conference_requests (requested_by, name, acronym, series_name, organizer_institution, website, location,
+    start_date, end_date, expected_submissions, description, committee)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, requested_by, name, acronym, series_name, organizer_institution, website, location, start_date, end_date, expected_submissions, description, committee, status, admin_note, reviewed_by, reviewed_at, conference_id, created_at
+`
+
+type CreateConferenceRequestParams struct {
+	RequestedBy          uuid.UUID
+	Name                 string
+	Acronym              string
+	SeriesName           string
+	OrganizerInstitution string
+	Website              string
+	Location             string
+	StartDate            pgtype.Date
+	EndDate              pgtype.Date
+	ExpectedSubmissions  pgtype.Int4
+	Description          string
+	Committee            string
+}
+
+// ---------- conference requests ----------
+func (q *Queries) CreateConferenceRequest(ctx context.Context, arg CreateConferenceRequestParams) (ConferenceRequest, error) {
+	row := q.db.QueryRow(ctx, createConferenceRequest,
+		arg.RequestedBy,
+		arg.Name,
+		arg.Acronym,
+		arg.SeriesName,
+		arg.OrganizerInstitution,
+		arg.Website,
+		arg.Location,
+		arg.StartDate,
+		arg.EndDate,
+		arg.ExpectedSubmissions,
+		arg.Description,
+		arg.Committee,
+	)
+	var i ConferenceRequest
+	err := row.Scan(
+		&i.ID,
+		&i.RequestedBy,
+		&i.Name,
+		&i.Acronym,
+		&i.SeriesName,
+		&i.OrganizerInstitution,
+		&i.Website,
+		&i.Location,
+		&i.StartDate,
+		&i.EndDate,
+		&i.ExpectedSubmissions,
+		&i.Description,
+		&i.Committee,
+		&i.Status,
+		&i.AdminNote,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.ConferenceID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createInvitation = `-- name: CreateInvitation :one
+
+INSERT INTO invitations (conference_id, email, name, role, message, token_hash, invited_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, conference_id, email, name, role, message, token_hash, status, invited_by, created_at, responded_at
+`
+
+type CreateInvitationParams struct {
+	ConferenceID uuid.UUID
+	Email        string
+	Name         string
+	Role         string
+	Message      string
+	TokenHash    []byte
+	InvitedBy    uuid.NullUUID
+}
+
+// ---------- invitations ----------
+func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationParams) (Invitation, error) {
+	row := q.db.QueryRow(ctx, createInvitation,
+		arg.ConferenceID,
+		arg.Email,
+		arg.Name,
+		arg.Role,
+		arg.Message,
+		arg.TokenHash,
+		arg.InvitedBy,
+	)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.Message,
+		&i.TokenHash,
+		&i.Status,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.RespondedAt,
+	)
+	return i, err
+}
+
+const createSeries = `-- name: CreateSeries :one
+INSERT INTO series (name, slug, created_by) VALUES ($1, $2, $3) RETURNING id, name, slug, description, website, created_by, created_at
+`
+
+type CreateSeriesParams struct {
+	Name      string
+	Slug      string
+	CreatedBy uuid.NullUUID
+}
+
+func (q *Queries) CreateSeries(ctx context.Context, arg CreateSeriesParams) (Series, error) {
+	row := q.db.QueryRow(ctx, createSeries, arg.Name, arg.Slug, arg.CreatedBy)
+	var i Series
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Description,
+		&i.Website,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const createTopic = `-- name: CreateTopic :one
+INSERT INTO topics (conference_id, name) VALUES ($1, $2) RETURNING id, conference_id, name
+`
+
+type CreateTopicParams struct {
+	ConferenceID uuid.UUID
+	Name         string
+}
+
+func (q *Queries) CreateTopic(ctx context.Context, arg CreateTopicParams) (Topic, error) {
+	row := q.db.QueryRow(ctx, createTopic, arg.ConferenceID, arg.Name)
+	var i Topic
+	err := row.Scan(&i.ID, &i.ConferenceID, &i.Name)
+	return i, err
+}
+
+const createTrack = `-- name: CreateTrack :one
+INSERT INTO tracks (conference_id, name, description, position) VALUES ($1, $2, $3, $4) RETURNING id, conference_id, name, description, position
+`
+
+type CreateTrackParams struct {
+	ConferenceID uuid.UUID
+	Name         string
+	Description  string
+	Position     int32
+}
+
+func (q *Queries) CreateTrack(ctx context.Context, arg CreateTrackParams) (Track, error) {
+	row := q.db.QueryRow(ctx, createTrack,
+		arg.ConferenceID,
+		arg.Name,
+		arg.Description,
+		arg.Position,
+	)
+	var i Track
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.Name,
+		&i.Description,
+		&i.Position,
+	)
+	return i, err
+}
+
+const decideConferenceRequest = `-- name: DecideConferenceRequest :exec
+UPDATE conference_requests
+SET status = $2, admin_note = $3, reviewed_by = $4, reviewed_at = now(), conference_id = $5
+WHERE id = $1
+`
+
+type DecideConferenceRequestParams struct {
+	ID           uuid.UUID
+	Status       string
+	AdminNote    string
+	ReviewedBy   uuid.NullUUID
+	ConferenceID uuid.NullUUID
+}
+
+func (q *Queries) DecideConferenceRequest(ctx context.Context, arg DecideConferenceRequestParams) error {
+	_, err := q.db.Exec(ctx, decideConferenceRequest,
+		arg.ID,
+		arg.Status,
+		arg.AdminNote,
+		arg.ReviewedBy,
+		arg.ConferenceID,
+	)
+	return err
+}
+
+const deleteMember = `-- name: DeleteMember :execrows
+DELETE FROM conference_members WHERE conference_id = $1 AND user_id = $2
+`
+
+type DeleteMemberParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) DeleteMember(ctx context.Context, arg DeleteMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteMember, arg.ConferenceID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteMemberRole = `-- name: DeleteMemberRole :exec
+DELETE FROM conference_members WHERE conference_id = $1 AND user_id = $2 AND role = $3
+`
+
+type DeleteMemberRoleParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.UUID
+	Role         string
+}
+
+func (q *Queries) DeleteMemberRole(ctx context.Context, arg DeleteMemberRoleParams) error {
+	_, err := q.db.Exec(ctx, deleteMemberRole, arg.ConferenceID, arg.UserID, arg.Role)
+	return err
+}
+
+const deleteMemberTopics = `-- name: DeleteMemberTopics :exec
+DELETE FROM member_topics WHERE conference_id = $1 AND user_id = $2
+`
+
+type DeleteMemberTopicsParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) DeleteMemberTopics(ctx context.Context, arg DeleteMemberTopicsParams) error {
+	_, err := q.db.Exec(ctx, deleteMemberTopics, arg.ConferenceID, arg.UserID)
+	return err
+}
+
+const deleteTopic = `-- name: DeleteTopic :execrows
+DELETE FROM topics WHERE id = $1 AND conference_id = $2
+`
+
+type DeleteTopicParams struct {
+	ID           uuid.UUID
+	ConferenceID uuid.UUID
+}
+
+func (q *Queries) DeleteTopic(ctx context.Context, arg DeleteTopicParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTopic, arg.ID, arg.ConferenceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteTrack = `-- name: DeleteTrack :execrows
+DELETE FROM tracks WHERE id = $1 AND conference_id = $2
+`
+
+type DeleteTrackParams struct {
+	ID           uuid.UUID
+	ConferenceID uuid.UUID
+}
+
+func (q *Queries) DeleteTrack(ctx context.Context, arg DeleteTrackParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteTrack, arg.ID, arg.ConferenceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const getConferenceByID = `-- name: GetConferenceByID :one
+SELECT c.id, c.series_id, c.name, c.acronym, c.slug, c.description, c.website, c.location, c.contact_email, c.organizer_institution, c.start_date, c.end_date, c.submission_deadline, c.review_deadline, c.notification_date, c.camera_ready_deadline, c.timezone, c.status, c.blind_review, c.reviewers_per_paper, c.max_upload_mb, c.allow_supplementary, c.authors_see_reviews, c.pc_see_other_reviews, c.bidding_open, c.reminder_days_before, c.certificate_recipients, c.ai_enabled, c.ai_instructions, c.settings, c.cloned_from, c.created_by, c.created_at, c.updated_at, s.name AS series_name
+FROM conferences c LEFT JOIN series s ON s.id = c.series_id
+WHERE c.id = $1
+`
+
+type GetConferenceByIDRow struct {
+	Conference Conference
+	SeriesName pgtype.Text
+}
+
+func (q *Queries) GetConferenceByID(ctx context.Context, id uuid.UUID) (GetConferenceByIDRow, error) {
+	row := q.db.QueryRow(ctx, getConferenceByID, id)
+	var i GetConferenceByIDRow
+	err := row.Scan(
+		&i.Conference.ID,
+		&i.Conference.SeriesID,
+		&i.Conference.Name,
+		&i.Conference.Acronym,
+		&i.Conference.Slug,
+		&i.Conference.Description,
+		&i.Conference.Website,
+		&i.Conference.Location,
+		&i.Conference.ContactEmail,
+		&i.Conference.OrganizerInstitution,
+		&i.Conference.StartDate,
+		&i.Conference.EndDate,
+		&i.Conference.SubmissionDeadline,
+		&i.Conference.ReviewDeadline,
+		&i.Conference.NotificationDate,
+		&i.Conference.CameraReadyDeadline,
+		&i.Conference.Timezone,
+		&i.Conference.Status,
+		&i.Conference.BlindReview,
+		&i.Conference.ReviewersPerPaper,
+		&i.Conference.MaxUploadMb,
+		&i.Conference.AllowSupplementary,
+		&i.Conference.AuthorsSeeReviews,
+		&i.Conference.PcSeeOtherReviews,
+		&i.Conference.BiddingOpen,
+		&i.Conference.ReminderDaysBefore,
+		&i.Conference.CertificateRecipients,
+		&i.Conference.AiEnabled,
+		&i.Conference.AiInstructions,
+		&i.Conference.Settings,
+		&i.Conference.ClonedFrom,
+		&i.Conference.CreatedBy,
+		&i.Conference.CreatedAt,
+		&i.Conference.UpdatedAt,
+		&i.SeriesName,
+	)
+	return i, err
+}
+
+const getConferenceBySlug = `-- name: GetConferenceBySlug :one
+SELECT c.id, c.series_id, c.name, c.acronym, c.slug, c.description, c.website, c.location, c.contact_email, c.organizer_institution, c.start_date, c.end_date, c.submission_deadline, c.review_deadline, c.notification_date, c.camera_ready_deadline, c.timezone, c.status, c.blind_review, c.reviewers_per_paper, c.max_upload_mb, c.allow_supplementary, c.authors_see_reviews, c.pc_see_other_reviews, c.bidding_open, c.reminder_days_before, c.certificate_recipients, c.ai_enabled, c.ai_instructions, c.settings, c.cloned_from, c.created_by, c.created_at, c.updated_at, s.name AS series_name
+FROM conferences c LEFT JOIN series s ON s.id = c.series_id
+WHERE c.slug = $1
+`
+
+type GetConferenceBySlugRow struct {
+	Conference Conference
+	SeriesName pgtype.Text
+}
+
+func (q *Queries) GetConferenceBySlug(ctx context.Context, slug string) (GetConferenceBySlugRow, error) {
+	row := q.db.QueryRow(ctx, getConferenceBySlug, slug)
+	var i GetConferenceBySlugRow
+	err := row.Scan(
+		&i.Conference.ID,
+		&i.Conference.SeriesID,
+		&i.Conference.Name,
+		&i.Conference.Acronym,
+		&i.Conference.Slug,
+		&i.Conference.Description,
+		&i.Conference.Website,
+		&i.Conference.Location,
+		&i.Conference.ContactEmail,
+		&i.Conference.OrganizerInstitution,
+		&i.Conference.StartDate,
+		&i.Conference.EndDate,
+		&i.Conference.SubmissionDeadline,
+		&i.Conference.ReviewDeadline,
+		&i.Conference.NotificationDate,
+		&i.Conference.CameraReadyDeadline,
+		&i.Conference.Timezone,
+		&i.Conference.Status,
+		&i.Conference.BlindReview,
+		&i.Conference.ReviewersPerPaper,
+		&i.Conference.MaxUploadMb,
+		&i.Conference.AllowSupplementary,
+		&i.Conference.AuthorsSeeReviews,
+		&i.Conference.PcSeeOtherReviews,
+		&i.Conference.BiddingOpen,
+		&i.Conference.ReminderDaysBefore,
+		&i.Conference.CertificateRecipients,
+		&i.Conference.AiEnabled,
+		&i.Conference.AiInstructions,
+		&i.Conference.Settings,
+		&i.Conference.ClonedFrom,
+		&i.Conference.CreatedBy,
+		&i.Conference.CreatedAt,
+		&i.Conference.UpdatedAt,
+		&i.SeriesName,
+	)
+	return i, err
+}
+
+const getConferenceRequest = `-- name: GetConferenceRequest :one
+SELECT r.id, r.requested_by, r.name, r.acronym, r.series_name, r.organizer_institution, r.website, r.location, r.start_date, r.end_date, r.expected_submissions, r.description, r.committee, r.status, r.admin_note, r.reviewed_by, r.reviewed_at, r.conference_id, r.created_at, c.slug AS conference_slug
+FROM conference_requests r LEFT JOIN conferences c ON c.id = r.conference_id
+WHERE r.id = $1
+`
+
+type GetConferenceRequestRow struct {
+	ConferenceRequest ConferenceRequest
+	ConferenceSlug    pgtype.Text
+}
+
+func (q *Queries) GetConferenceRequest(ctx context.Context, id uuid.UUID) (GetConferenceRequestRow, error) {
+	row := q.db.QueryRow(ctx, getConferenceRequest, id)
+	var i GetConferenceRequestRow
+	err := row.Scan(
+		&i.ConferenceRequest.ID,
+		&i.ConferenceRequest.RequestedBy,
+		&i.ConferenceRequest.Name,
+		&i.ConferenceRequest.Acronym,
+		&i.ConferenceRequest.SeriesName,
+		&i.ConferenceRequest.OrganizerInstitution,
+		&i.ConferenceRequest.Website,
+		&i.ConferenceRequest.Location,
+		&i.ConferenceRequest.StartDate,
+		&i.ConferenceRequest.EndDate,
+		&i.ConferenceRequest.ExpectedSubmissions,
+		&i.ConferenceRequest.Description,
+		&i.ConferenceRequest.Committee,
+		&i.ConferenceRequest.Status,
+		&i.ConferenceRequest.AdminNote,
+		&i.ConferenceRequest.ReviewedBy,
+		&i.ConferenceRequest.ReviewedAt,
+		&i.ConferenceRequest.ConferenceID,
+		&i.ConferenceRequest.CreatedAt,
+		&i.ConferenceSlug,
+	)
+	return i, err
+}
+
+const getInvitationByToken = `-- name: GetInvitationByToken :one
+SELECT id, conference_id, email, name, role, message, token_hash, status, invited_by, created_at, responded_at FROM invitations WHERE token_hash = $1
+`
+
+func (q *Queries) GetInvitationByToken(ctx context.Context, tokenHash []byte) (Invitation, error) {
+	row := q.db.QueryRow(ctx, getInvitationByToken, tokenHash)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.Message,
+		&i.TokenHash,
+		&i.Status,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.RespondedAt,
+	)
+	return i, err
+}
+
+const getSeries = `-- name: GetSeries :one
+SELECT id, name, slug, description, website, created_by, created_at FROM series WHERE id = $1
+`
+
+func (q *Queries) GetSeries(ctx context.Context, id uuid.UUID) (Series, error) {
+	row := q.db.QueryRow(ctx, getSeries, id)
+	var i Series
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.Description,
+		&i.Website,
+		&i.CreatedBy,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getUserRoles = `-- name: GetUserRoles :many
+SELECT role FROM conference_members WHERE conference_id = $1 AND user_id = $2 ORDER BY role
+`
+
+type GetUserRolesParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.UUID
+}
+
+func (q *Queries) GetUserRoles(ctx context.Context, arg GetUserRolesParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, getUserRoles, arg.ConferenceID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var role string
+		if err := rows.Scan(&role); err != nil {
+			return nil, err
+		}
+		items = append(items, role)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const insertClonedConference = `-- name: InsertClonedConference :one
+INSERT INTO conferences (series_id, name, acronym, slug, description, website, location, contact_email,
+    organizer_institution, start_date, end_date, submission_deadline, review_deadline, notification_date,
+    camera_ready_deadline, timezone, status, blind_review, reviewers_per_paper, max_upload_mb, allow_supplementary,
+    authors_see_reviews, pc_see_other_reviews, bidding_open, reminder_days_before, certificate_recipients,
+    ai_enabled, ai_instructions, settings, cloned_from, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'draft', $17, $18, $19, $20,
+    $21, $22, false, $23, $24, $25, $26, $27, $28, $29)
+RETURNING id, series_id, name, acronym, slug, description, website, location, contact_email, organizer_institution, start_date, end_date, submission_deadline, review_deadline, notification_date, camera_ready_deadline, timezone, status, blind_review, reviewers_per_paper, max_upload_mb, allow_supplementary, authors_see_reviews, pc_see_other_reviews, bidding_open, reminder_days_before, certificate_recipients, ai_enabled, ai_instructions, settings, cloned_from, created_by, created_at, updated_at
+`
+
+type InsertClonedConferenceParams struct {
+	SeriesID              uuid.NullUUID
+	Name                  string
+	Acronym               string
+	Slug                  string
+	Description           string
+	Website               string
+	Location              string
+	ContactEmail          string
+	OrganizerInstitution  string
+	StartDate             pgtype.Date
+	EndDate               pgtype.Date
+	SubmissionDeadline    *time.Time
+	ReviewDeadline        *time.Time
+	NotificationDate      pgtype.Date
+	CameraReadyDeadline   *time.Time
+	Timezone              string
+	BlindReview           string
+	ReviewersPerPaper     int16
+	MaxUploadMb           int16
+	AllowSupplementary    bool
+	AuthorsSeeReviews     bool
+	PcSeeOtherReviews     bool
+	ReminderDaysBefore    int16
+	CertificateRecipients string
+	AiEnabled             bool
+	AiInstructions        string
+	Settings              []byte
+	ClonedFrom            uuid.NullUUID
+	CreatedBy             uuid.NullUUID
+}
+
+func (q *Queries) InsertClonedConference(ctx context.Context, arg InsertClonedConferenceParams) (Conference, error) {
+	row := q.db.QueryRow(ctx, insertClonedConference,
+		arg.SeriesID,
+		arg.Name,
+		arg.Acronym,
+		arg.Slug,
+		arg.Description,
+		arg.Website,
+		arg.Location,
+		arg.ContactEmail,
+		arg.OrganizerInstitution,
+		arg.StartDate,
+		arg.EndDate,
+		arg.SubmissionDeadline,
+		arg.ReviewDeadline,
+		arg.NotificationDate,
+		arg.CameraReadyDeadline,
+		arg.Timezone,
+		arg.BlindReview,
+		arg.ReviewersPerPaper,
+		arg.MaxUploadMb,
+		arg.AllowSupplementary,
+		arg.AuthorsSeeReviews,
+		arg.PcSeeOtherReviews,
+		arg.ReminderDaysBefore,
+		arg.CertificateRecipients,
+		arg.AiEnabled,
+		arg.AiInstructions,
+		arg.Settings,
+		arg.ClonedFrom,
+		arg.CreatedBy,
+	)
+	var i Conference
+	err := row.Scan(
+		&i.ID,
+		&i.SeriesID,
+		&i.Name,
+		&i.Acronym,
+		&i.Slug,
+		&i.Description,
+		&i.Website,
+		&i.Location,
+		&i.ContactEmail,
+		&i.OrganizerInstitution,
+		&i.StartDate,
+		&i.EndDate,
+		&i.SubmissionDeadline,
+		&i.ReviewDeadline,
+		&i.NotificationDate,
+		&i.CameraReadyDeadline,
+		&i.Timezone,
+		&i.Status,
+		&i.BlindReview,
+		&i.ReviewersPerPaper,
+		&i.MaxUploadMb,
+		&i.AllowSupplementary,
+		&i.AuthorsSeeReviews,
+		&i.PcSeeOtherReviews,
+		&i.BiddingOpen,
+		&i.ReminderDaysBefore,
+		&i.CertificateRecipients,
+		&i.AiEnabled,
+		&i.AiInstructions,
+		&i.Settings,
+		&i.ClonedFrom,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listChairIDs = `-- name: ListChairIDs :many
+SELECT user_id FROM conference_members WHERE conference_id = $1 AND role = 'chair' ORDER BY added_at
+`
+
+func (q *Queries) ListChairIDs(ctx context.Context, conferenceID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listChairIDs, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var user_id uuid.UUID
+		if err := rows.Scan(&user_id); err != nil {
+			return nil, err
+		}
+		items = append(items, user_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConferenceRequests = `-- name: ListConferenceRequests :many
+SELECT r.id, r.requested_by, r.name, r.acronym, r.series_name, r.organizer_institution, r.website, r.location, r.start_date, r.end_date, r.expected_submissions, r.description, r.committee, r.status, r.admin_note, r.reviewed_by, r.reviewed_at, r.conference_id, r.created_at, c.slug AS conference_slug
+FROM conference_requests r LEFT JOIN conferences c ON c.id = r.conference_id
+WHERE $1::text IS NULL OR r.status = $1::text
+ORDER BY r.created_at DESC
+`
+
+type ListConferenceRequestsRow struct {
+	ConferenceRequest ConferenceRequest
+	ConferenceSlug    pgtype.Text
+}
+
+func (q *Queries) ListConferenceRequests(ctx context.Context, status pgtype.Text) ([]ListConferenceRequestsRow, error) {
+	rows, err := q.db.Query(ctx, listConferenceRequests, status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConferenceRequestsRow{}
+	for rows.Next() {
+		var i ListConferenceRequestsRow
+		if err := rows.Scan(
+			&i.ConferenceRequest.ID,
+			&i.ConferenceRequest.RequestedBy,
+			&i.ConferenceRequest.Name,
+			&i.ConferenceRequest.Acronym,
+			&i.ConferenceRequest.SeriesName,
+			&i.ConferenceRequest.OrganizerInstitution,
+			&i.ConferenceRequest.Website,
+			&i.ConferenceRequest.Location,
+			&i.ConferenceRequest.StartDate,
+			&i.ConferenceRequest.EndDate,
+			&i.ConferenceRequest.ExpectedSubmissions,
+			&i.ConferenceRequest.Description,
+			&i.ConferenceRequest.Committee,
+			&i.ConferenceRequest.Status,
+			&i.ConferenceRequest.AdminNote,
+			&i.ConferenceRequest.ReviewedBy,
+			&i.ConferenceRequest.ReviewedAt,
+			&i.ConferenceRequest.ConferenceID,
+			&i.ConferenceRequest.CreatedAt,
+			&i.ConferenceSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConferenceRequestsByUser = `-- name: ListConferenceRequestsByUser :many
+SELECT r.id, r.requested_by, r.name, r.acronym, r.series_name, r.organizer_institution, r.website, r.location, r.start_date, r.end_date, r.expected_submissions, r.description, r.committee, r.status, r.admin_note, r.reviewed_by, r.reviewed_at, r.conference_id, r.created_at, c.slug AS conference_slug
+FROM conference_requests r LEFT JOIN conferences c ON c.id = r.conference_id
+WHERE r.requested_by = $1
+ORDER BY r.created_at DESC
+`
+
+type ListConferenceRequestsByUserRow struct {
+	ConferenceRequest ConferenceRequest
+	ConferenceSlug    pgtype.Text
+}
+
+func (q *Queries) ListConferenceRequestsByUser(ctx context.Context, requestedBy uuid.UUID) ([]ListConferenceRequestsByUserRow, error) {
+	rows, err := q.db.Query(ctx, listConferenceRequestsByUser, requestedBy)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConferenceRequestsByUserRow{}
+	for rows.Next() {
+		var i ListConferenceRequestsByUserRow
+		if err := rows.Scan(
+			&i.ConferenceRequest.ID,
+			&i.ConferenceRequest.RequestedBy,
+			&i.ConferenceRequest.Name,
+			&i.ConferenceRequest.Acronym,
+			&i.ConferenceRequest.SeriesName,
+			&i.ConferenceRequest.OrganizerInstitution,
+			&i.ConferenceRequest.Website,
+			&i.ConferenceRequest.Location,
+			&i.ConferenceRequest.StartDate,
+			&i.ConferenceRequest.EndDate,
+			&i.ConferenceRequest.ExpectedSubmissions,
+			&i.ConferenceRequest.Description,
+			&i.ConferenceRequest.Committee,
+			&i.ConferenceRequest.Status,
+			&i.ConferenceRequest.AdminNote,
+			&i.ConferenceRequest.ReviewedBy,
+			&i.ConferenceRequest.ReviewedAt,
+			&i.ConferenceRequest.ConferenceID,
+			&i.ConferenceRequest.CreatedAt,
+			&i.ConferenceSlug,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listInvitations = `-- name: ListInvitations :many
+SELECT id, conference_id, email, name, role, message, token_hash, status, invited_by, created_at, responded_at FROM invitations WHERE conference_id = $1 ORDER BY created_at DESC
+`
+
+func (q *Queries) ListInvitations(ctx context.Context, conferenceID uuid.UUID) ([]Invitation, error) {
+	rows, err := q.db.Query(ctx, listInvitations, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Invitation{}
+	for rows.Next() {
+		var i Invitation
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.Email,
+			&i.Name,
+			&i.Role,
+			&i.Message,
+			&i.TokenHash,
+			&i.Status,
+			&i.InvitedBy,
+			&i.CreatedAt,
+			&i.RespondedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMemberTopics = `-- name: ListMemberTopics :many
+SELECT user_id, topic_id FROM member_topics WHERE conference_id = $1
+`
+
+type ListMemberTopicsRow struct {
+	UserID  uuid.UUID
+	TopicID uuid.UUID
+}
+
+func (q *Queries) ListMemberTopics(ctx context.Context, conferenceID uuid.UUID) ([]ListMemberTopicsRow, error) {
+	rows, err := q.db.Query(ctx, listMemberTopics, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMemberTopicsRow{}
+	for rows.Next() {
+		var i ListMemberTopicsRow
+		if err := rows.Scan(&i.UserID, &i.TopicID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMembers = `-- name: ListMembers :many
+
+SELECT user_id, role, max_reviews, added_at FROM conference_members WHERE conference_id = $1 ORDER BY added_at, user_id
+`
+
+type ListMembersRow struct {
+	UserID     uuid.UUID
+	Role       string
+	MaxReviews pgtype.Int2
+	AddedAt    time.Time
+}
+
+// ---------- members ----------
+func (q *Queries) ListMembers(ctx context.Context, conferenceID uuid.UUID) ([]ListMembersRow, error) {
+	rows, err := q.db.Query(ctx, listMembers, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListMembersRow{}
+	for rows.Next() {
+		var i ListMembersRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.Role,
+			&i.MaxReviews,
+			&i.AddedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPublicConferences = `-- name: ListPublicConferences :many
+SELECT c.id, c.series_id, c.name, c.acronym, c.slug, c.description, c.website, c.location, c.contact_email, c.organizer_institution, c.start_date, c.end_date, c.submission_deadline, c.review_deadline, c.notification_date, c.camera_ready_deadline, c.timezone, c.status, c.blind_review, c.reviewers_per_paper, c.max_upload_mb, c.allow_supplementary, c.authors_see_reviews, c.pc_see_other_reviews, c.bidding_open, c.reminder_days_before, c.certificate_recipients, c.ai_enabled, c.ai_instructions, c.settings, c.cloned_from, c.created_by, c.created_at, c.updated_at, s.name AS series_name
+FROM conferences c LEFT JOIN series s ON s.id = c.series_id
+WHERE c.status NOT IN ('draft', 'archived')
+ORDER BY c.start_date DESC NULLS LAST, c.created_at DESC
+`
+
+type ListPublicConferencesRow struct {
+	Conference Conference
+	SeriesName pgtype.Text
+}
+
+func (q *Queries) ListPublicConferences(ctx context.Context) ([]ListPublicConferencesRow, error) {
+	rows, err := q.db.Query(ctx, listPublicConferences)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListPublicConferencesRow{}
+	for rows.Next() {
+		var i ListPublicConferencesRow
+		if err := rows.Scan(
+			&i.Conference.ID,
+			&i.Conference.SeriesID,
+			&i.Conference.Name,
+			&i.Conference.Acronym,
+			&i.Conference.Slug,
+			&i.Conference.Description,
+			&i.Conference.Website,
+			&i.Conference.Location,
+			&i.Conference.ContactEmail,
+			&i.Conference.OrganizerInstitution,
+			&i.Conference.StartDate,
+			&i.Conference.EndDate,
+			&i.Conference.SubmissionDeadline,
+			&i.Conference.ReviewDeadline,
+			&i.Conference.NotificationDate,
+			&i.Conference.CameraReadyDeadline,
+			&i.Conference.Timezone,
+			&i.Conference.Status,
+			&i.Conference.BlindReview,
+			&i.Conference.ReviewersPerPaper,
+			&i.Conference.MaxUploadMb,
+			&i.Conference.AllowSupplementary,
+			&i.Conference.AuthorsSeeReviews,
+			&i.Conference.PcSeeOtherReviews,
+			&i.Conference.BiddingOpen,
+			&i.Conference.ReminderDaysBefore,
+			&i.Conference.CertificateRecipients,
+			&i.Conference.AiEnabled,
+			&i.Conference.AiInstructions,
+			&i.Conference.Settings,
+			&i.Conference.ClonedFrom,
+			&i.Conference.CreatedBy,
+			&i.Conference.CreatedAt,
+			&i.Conference.UpdatedAt,
+			&i.SeriesName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSeries = `-- name: ListSeries :many
+
+SELECT s.id, s.name, s.slug, count(c.id)::int AS edition_count
+FROM series s LEFT JOIN conferences c ON c.series_id = s.id
+GROUP BY s.id
+ORDER BY s.name
+`
+
+type ListSeriesRow struct {
+	ID           uuid.UUID
+	Name         string
+	Slug         string
+	EditionCount int32
+}
+
+// ---------- series ----------
+func (q *Queries) ListSeries(ctx context.Context) ([]ListSeriesRow, error) {
+	rows, err := q.db.Query(ctx, listSeries)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListSeriesRow{}
+	for rows.Next() {
+		var i ListSeriesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Slug,
+			&i.EditionCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTopics = `-- name: ListTopics :many
+
+SELECT id, conference_id, name FROM topics WHERE conference_id = $1 ORDER BY name
+`
+
+// ---------- topics ----------
+func (q *Queries) ListTopics(ctx context.Context, conferenceID uuid.UUID) ([]Topic, error) {
+	rows, err := q.db.Query(ctx, listTopics, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Topic{}
+	for rows.Next() {
+		var i Topic
+		if err := rows.Scan(&i.ID, &i.ConferenceID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTracks = `-- name: ListTracks :many
+
+SELECT id, conference_id, name, description, position FROM tracks WHERE conference_id = $1 ORDER BY position, name
+`
+
+// ---------- tracks ----------
+func (q *Queries) ListTracks(ctx context.Context, conferenceID uuid.UUID) ([]Track, error) {
+	rows, err := q.db.Query(ctx, listTracks, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Track{}
+	for rows.Next() {
+		var i Track
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.Name,
+			&i.Description,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listUserConferences = `-- name: ListUserConferences :many
+SELECT c.id, c.series_id, c.name, c.acronym, c.slug, c.description, c.website, c.location, c.contact_email, c.organizer_institution, c.start_date, c.end_date, c.submission_deadline, c.review_deadline, c.notification_date, c.camera_ready_deadline, c.timezone, c.status, c.blind_review, c.reviewers_per_paper, c.max_upload_mb, c.allow_supplementary, c.authors_see_reviews, c.pc_see_other_reviews, c.bidding_open, c.reminder_days_before, c.certificate_recipients, c.ai_enabled, c.ai_instructions, c.settings, c.cloned_from, c.created_by, c.created_at, c.updated_at, s.name AS series_name, array_agg(m.role ORDER BY m.role)::text[] AS roles
+FROM conference_members m
+JOIN conferences c ON c.id = m.conference_id
+LEFT JOIN series s ON s.id = c.series_id
+WHERE m.user_id = $1
+GROUP BY c.id, s.name
+ORDER BY c.start_date DESC NULLS LAST, c.created_at DESC
+`
+
+type ListUserConferencesRow struct {
+	Conference Conference
+	SeriesName pgtype.Text
+	Roles      []string
+}
+
+func (q *Queries) ListUserConferences(ctx context.Context, userID uuid.UUID) ([]ListUserConferencesRow, error) {
+	rows, err := q.db.Query(ctx, listUserConferences, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListUserConferencesRow{}
+	for rows.Next() {
+		var i ListUserConferencesRow
+		if err := rows.Scan(
+			&i.Conference.ID,
+			&i.Conference.SeriesID,
+			&i.Conference.Name,
+			&i.Conference.Acronym,
+			&i.Conference.Slug,
+			&i.Conference.Description,
+			&i.Conference.Website,
+			&i.Conference.Location,
+			&i.Conference.ContactEmail,
+			&i.Conference.OrganizerInstitution,
+			&i.Conference.StartDate,
+			&i.Conference.EndDate,
+			&i.Conference.SubmissionDeadline,
+			&i.Conference.ReviewDeadline,
+			&i.Conference.NotificationDate,
+			&i.Conference.CameraReadyDeadline,
+			&i.Conference.Timezone,
+			&i.Conference.Status,
+			&i.Conference.BlindReview,
+			&i.Conference.ReviewersPerPaper,
+			&i.Conference.MaxUploadMb,
+			&i.Conference.AllowSupplementary,
+			&i.Conference.AuthorsSeeReviews,
+			&i.Conference.PcSeeOtherReviews,
+			&i.Conference.BiddingOpen,
+			&i.Conference.ReminderDaysBefore,
+			&i.Conference.CertificateRecipients,
+			&i.Conference.AiEnabled,
+			&i.Conference.AiInstructions,
+			&i.Conference.Settings,
+			&i.Conference.ClonedFrom,
+			&i.Conference.CreatedBy,
+			&i.Conference.CreatedAt,
+			&i.Conference.UpdatedAt,
+			&i.SeriesName,
+			&i.Roles,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockConference = `-- name: LockConference :exec
+SELECT id FROM conferences WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockConference(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockConference, id)
+	return err
+}
+
+const lockConferenceRequest = `-- name: LockConferenceRequest :one
+SELECT id, requested_by, name, acronym, series_name, organizer_institution, website, location, start_date, end_date, expected_submissions, description, committee, status, admin_note, reviewed_by, reviewed_at, conference_id, created_at FROM conference_requests WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockConferenceRequest(ctx context.Context, id uuid.UUID) (ConferenceRequest, error) {
+	row := q.db.QueryRow(ctx, lockConferenceRequest, id)
+	var i ConferenceRequest
+	err := row.Scan(
+		&i.ID,
+		&i.RequestedBy,
+		&i.Name,
+		&i.Acronym,
+		&i.SeriesName,
+		&i.OrganizerInstitution,
+		&i.Website,
+		&i.Location,
+		&i.StartDate,
+		&i.EndDate,
+		&i.ExpectedSubmissions,
+		&i.Description,
+		&i.Committee,
+		&i.Status,
+		&i.AdminNote,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.ConferenceID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const lockInvitation = `-- name: LockInvitation :one
+SELECT id, conference_id, email, name, role, message, token_hash, status, invited_by, created_at, responded_at FROM invitations WHERE id = $1 AND conference_id = $2 FOR UPDATE
+`
+
+type LockInvitationParams struct {
+	ID           uuid.UUID
+	ConferenceID uuid.UUID
+}
+
+func (q *Queries) LockInvitation(ctx context.Context, arg LockInvitationParams) (Invitation, error) {
+	row := q.db.QueryRow(ctx, lockInvitation, arg.ID, arg.ConferenceID)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.Message,
+		&i.TokenHash,
+		&i.Status,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.RespondedAt,
+	)
+	return i, err
+}
+
+const lockInvitationByToken = `-- name: LockInvitationByToken :one
+SELECT id, conference_id, email, name, role, message, token_hash, status, invited_by, created_at, responded_at FROM invitations WHERE token_hash = $1 FOR UPDATE
+`
+
+func (q *Queries) LockInvitationByToken(ctx context.Context, tokenHash []byte) (Invitation, error) {
+	row := q.db.QueryRow(ctx, lockInvitationByToken, tokenHash)
+	var i Invitation
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.Email,
+		&i.Name,
+		&i.Role,
+		&i.Message,
+		&i.TokenHash,
+		&i.Status,
+		&i.InvitedBy,
+		&i.CreatedAt,
+		&i.RespondedAt,
+	)
+	return i, err
+}
+
+const pendingInvitationEmails = `-- name: PendingInvitationEmails :many
+SELECT lower(email::text)::text AS email FROM invitations
+WHERE conference_id = $1 AND status = 'pending' AND lower(email::text) = ANY($2::text[])
+`
+
+type PendingInvitationEmailsParams struct {
+	ConferenceID uuid.UUID
+	Emails       []string
+}
+
+func (q *Queries) PendingInvitationEmails(ctx context.Context, arg PendingInvitationEmailsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, pendingInvitationEmails, arg.ConferenceID, arg.Emails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const seriesSlugExists = `-- name: SeriesSlugExists :one
+SELECT EXISTS (SELECT 1 FROM series WHERE slug = $1)
+`
+
+func (q *Queries) SeriesSlugExists(ctx context.Context, slug string) (bool, error) {
+	row := q.db.QueryRow(ctx, seriesSlugExists, slug)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const setConferenceSeries = `-- name: SetConferenceSeries :exec
+UPDATE conferences SET series_id = $2, updated_at = now() WHERE id = $1
+`
+
+type SetConferenceSeriesParams struct {
+	ID       uuid.UUID
+	SeriesID uuid.NullUUID
+}
+
+func (q *Queries) SetConferenceSeries(ctx context.Context, arg SetConferenceSeriesParams) error {
+	_, err := q.db.Exec(ctx, setConferenceSeries, arg.ID, arg.SeriesID)
+	return err
+}
+
+const setInvitationStatus = `-- name: SetInvitationStatus :exec
+UPDATE invitations
+SET status = $1::text,
+    responded_at = CASE WHEN $1::text IN ('accepted', 'declined') THEN now() ELSE responded_at END
+WHERE id = $2
+`
+
+type SetInvitationStatusParams struct {
+	Status string
+	ID     uuid.UUID
+}
+
+func (q *Queries) SetInvitationStatus(ctx context.Context, arg SetInvitationStatusParams) error {
+	_, err := q.db.Exec(ctx, setInvitationStatus, arg.Status, arg.ID)
+	return err
+}
+
+const setInvitationToken = `-- name: SetInvitationToken :exec
+UPDATE invitations SET token_hash = $2 WHERE id = $1
+`
+
+type SetInvitationTokenParams struct {
+	ID        uuid.UUID
+	TokenHash []byte
+}
+
+func (q *Queries) SetInvitationToken(ctx context.Context, arg SetInvitationTokenParams) error {
+	_, err := q.db.Exec(ctx, setInvitationToken, arg.ID, arg.TokenHash)
+	return err
+}
+
+const setMemberMaxReviews = `-- name: SetMemberMaxReviews :exec
+UPDATE conference_members SET max_reviews = $3 WHERE conference_id = $1 AND user_id = $2
+`
+
+type SetMemberMaxReviewsParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.UUID
+	MaxReviews   pgtype.Int2
+}
+
+func (q *Queries) SetMemberMaxReviews(ctx context.Context, arg SetMemberMaxReviewsParams) error {
+	_, err := q.db.Exec(ctx, setMemberMaxReviews, arg.ConferenceID, arg.UserID, arg.MaxReviews)
+	return err
+}
+
+const updateConferenceSettings = `-- name: UpdateConferenceSettings :exec
+UPDATE conferences SET
+    name = $2, acronym = $3, description = $4, website = $5, location = $6, contact_email = $7,
+    organizer_institution = $8, start_date = $9, end_date = $10, submission_deadline = $11, review_deadline = $12,
+    notification_date = $13, camera_ready_deadline = $14, timezone = $15, status = $16, blind_review = $17,
+    reviewers_per_paper = $18, max_upload_mb = $19, allow_supplementary = $20, authors_see_reviews = $21,
+    pc_see_other_reviews = $22, bidding_open = $23, reminder_days_before = $24, certificate_recipients = $25,
+    ai_enabled = $26, ai_instructions = $27, updated_at = now()
+WHERE id = $1
+`
+
+type UpdateConferenceSettingsParams struct {
+	ID                    uuid.UUID
+	Name                  string
+	Acronym               string
+	Description           string
+	Website               string
+	Location              string
+	ContactEmail          string
+	OrganizerInstitution  string
+	StartDate             pgtype.Date
+	EndDate               pgtype.Date
+	SubmissionDeadline    *time.Time
+	ReviewDeadline        *time.Time
+	NotificationDate      pgtype.Date
+	CameraReadyDeadline   *time.Time
+	Timezone              string
+	Status                string
+	BlindReview           string
+	ReviewersPerPaper     int16
+	MaxUploadMb           int16
+	AllowSupplementary    bool
+	AuthorsSeeReviews     bool
+	PcSeeOtherReviews     bool
+	BiddingOpen           bool
+	ReminderDaysBefore    int16
+	CertificateRecipients string
+	AiEnabled             bool
+	AiInstructions        string
+}
+
+func (q *Queries) UpdateConferenceSettings(ctx context.Context, arg UpdateConferenceSettingsParams) error {
+	_, err := q.db.Exec(ctx, updateConferenceSettings,
+		arg.ID,
+		arg.Name,
+		arg.Acronym,
+		arg.Description,
+		arg.Website,
+		arg.Location,
+		arg.ContactEmail,
+		arg.OrganizerInstitution,
+		arg.StartDate,
+		arg.EndDate,
+		arg.SubmissionDeadline,
+		arg.ReviewDeadline,
+		arg.NotificationDate,
+		arg.CameraReadyDeadline,
+		arg.Timezone,
+		arg.Status,
+		arg.BlindReview,
+		arg.ReviewersPerPaper,
+		arg.MaxUploadMb,
+		arg.AllowSupplementary,
+		arg.AuthorsSeeReviews,
+		arg.PcSeeOtherReviews,
+		arg.BiddingOpen,
+		arg.ReminderDaysBefore,
+		arg.CertificateRecipients,
+		arg.AiEnabled,
+		arg.AiInstructions,
+	)
+	return err
+}
+
+const updateTrack = `-- name: UpdateTrack :one
+UPDATE tracks SET name = $3, description = $4, position = $5
+WHERE id = $1 AND conference_id = $2
+RETURNING id, conference_id, name, description, position
+`
+
+type UpdateTrackParams struct {
+	ID           uuid.UUID
+	ConferenceID uuid.UUID
+	Name         string
+	Description  string
+	Position     int32
+}
+
+func (q *Queries) UpdateTrack(ctx context.Context, arg UpdateTrackParams) (Track, error) {
+	row := q.db.QueryRow(ctx, updateTrack,
+		arg.ID,
+		arg.ConferenceID,
+		arg.Name,
+		arg.Description,
+		arg.Position,
+	)
+	var i Track
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.Name,
+		&i.Description,
+		&i.Position,
+	)
+	return i, err
 }

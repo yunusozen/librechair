@@ -56,3 +56,9 @@ UPDATE user_tokens SET used_at = now() WHERE user_id = $1 AND purpose = $2 AND u
 UPDATE user_tokens SET used_at = now()
 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > now()
 RETURNING user_id;
+
+-- name: GetUsersByIDs :many
+SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
+
+-- name: ListSiteAdminEmails :many
+SELECT email FROM users WHERE is_site_admin AND is_active ORDER BY email;
