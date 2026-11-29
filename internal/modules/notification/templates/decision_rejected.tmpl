@@ -1,0 +1,27 @@
+{{define "subject"}}{{.Acronym}}: decision on paper #{{.Number}}{{end}}
+{{define "body"}}Dear authors,
+
+Thank you for submitting your paper to {{.ConferenceName}} ({{.Acronym}}). We regret to inform you that your paper was not accepted.
+
+Paper number: {{.Number}}
+Title: {{.Title}}
+Authors: {{.AuthorNames}}
+
+We received many good submissions this year and the selection was highly competitive.
+{{if .Note}}
+Message from the Program Committee chairs:
+
+{{.Note}}
+{{end}}{{if .Reviews}}
+We hope that the reviewers' comments below will be useful for your future work.
+
+{{.Reviews}}
+{{end}}
+You can view your submission and the decision here:
+
+{{.Link}}
+
+We hope to receive your work again in the future.
+
+{{.SiteName}}
+{{end}}

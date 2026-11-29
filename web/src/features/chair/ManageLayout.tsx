@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, ClipboardCheck, CopyPlus, ExternalLink, FileText, LayoutDashboard, ListTree, Lock, Settings2, Sparkles, UserCheck, Users } from "lucide-react";
+import { ArrowLeft, Award, FileBadge, Gavel, Mail, ClipboardCheck, CopyPlus, ExternalLink, FileText, LayoutDashboard, ListTree, Lock, Settings2, Sparkles, UserCheck, Users } from "lucide-react";
 import { ApiError, type Schemas } from "@/lib/api";
 import { Alert } from "@/components/ui/alert";
 import { PageSpinner } from "@/components/ui/spinner";
@@ -32,6 +32,10 @@ const nav = [
   { path: "assignments", label: "Assignments", icon: UserCheck },
   { path: "reviews", label: "Reviews", icon: ClipboardCheck },
   { path: "ai", label: "AI assistant", icon: Sparkles },
+  { path: "decisions", label: "Decisions", icon: Gavel },
+  { path: "presented", label: "Presented & certificates", icon: Award },
+  { path: "documents", label: "Documents", icon: FileBadge },
+  { path: "emails", label: "Emails", icon: Mail },
   { path: "clone", label: "Next edition", icon: CopyPlus },
 ] as const;
 

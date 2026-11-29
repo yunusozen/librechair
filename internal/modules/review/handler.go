@@ -183,3 +183,10 @@ func (h *handler) ChairUpdateAssignment(w http.ResponseWriter, r *http.Request, 
 func (h *handler) ChairRemindReviewer(w http.ResponseWriter, r *http.Request, assignmentId AssignmentId) {
 	noContent(w, r, h.svc.Remind(r.Context(), assignmentId))
 }
+
+// ---------- authors ----------
+
+func (h *handler) GetReviewsForAuthors(w http.ResponseWriter, r *http.Request, submissionId SubmissionId) {
+	out, err := h.svc.ReviewsForAuthors(r.Context(), submissionId)
+	reply(w, r, http.StatusOK, out, err)
+}

@@ -1,0 +1,21 @@
+{{define "subject"}}{{.Acronym}}: letter of acceptance for paper #{{.Number}}{{end}}
+{{define "body"}}Dear authors,
+
+Please find attached the official letter of acceptance for your paper at {{.ConferenceName}} ({{.Acronym}}).
+
+Paper number: {{.Number}}
+Title: {{.Title}}
+Authors: {{.AuthorNames}}
+
+You can also download the letter here:
+
+{{.DocumentURL}}
+
+Anyone can confirm that the letter is genuine at:
+
+{{.VerifyURL}}
+
+Your submission: {{.Link}}
+
+{{.SiteName}}
+{{end}}

@@ -1,0 +1,29 @@
+{{define "subject"}}{{.Acronym}}: paper #{{.Number}} accepted{{end}}
+{{define "body"}}Dear authors,
+
+We are pleased to inform you that your paper has been accepted for {{.ConferenceName}} ({{.Acronym}}). Congratulations!
+
+Paper number: {{.Number}}
+Title: {{.Title}}
+Authors: {{.AuthorNames}}
+{{if .Note}}
+Message from the Program Committee chairs:
+
+{{.Note}}
+{{end}}{{if .Reviews}}
+The reviews of your paper are included below. Please take the reviewers' comments into account when you prepare the final version.
+
+{{.Reviews}}
+{{end}}
+Your official letter of acceptance (PDF) will be sent to you in a separate email.
+{{if .CameraReadyDeadline}}
+Please upload the camera-ready version of your paper by {{.CameraReadyDeadline}}.
+{{end}}
+You can view your submission and the decision here:
+
+{{.Link}}
+
+We look forward to seeing you at {{.Acronym}}.
+
+{{.SiteName}}
+{{end}}

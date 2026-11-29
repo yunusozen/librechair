@@ -138,3 +138,29 @@ export function detailToInput(d: SubDetail): SubInput {
       })),
   };
 }
+
+// ---------------------------------------------------------------------------
+// Outcome: reviews released to authors and issued documents.
+
+export type RevAuthorReview = Schemas["RevAuthorReview"];
+export type DocIssued = Schemas["DocIssued"];
+export type DocKind = Schemas["DocKind"];
+
+export const outcomeKeys = {
+  reviews: (id: string) => ["submission", id, "reviews-for-authors"] as const,
+  documents: (id: string) => ["submission", id, "documents"] as const,
+};
+
+export const reviewsForAuthorsQuery = (id: string) =>
+  queryOptions({
+    queryKey: outcomeKeys.reviews(id),
+    queryFn: () => call(client.GET("/api/submissions/{submissionId}/reviews-for-authors", { params: { path: { submissionId: id } } })),
+    retry: false,
+  });
+
+export const submissionDocumentsQuery = (id: string) =>
+  queryOptions({
+    queryKey: outcomeKeys.documents(id),
+    queryFn: () => call(client.GET("/api/submissions/{submissionId}/documents", { params: { path: { submissionId: id } } })),
+    retry: false,
+  });

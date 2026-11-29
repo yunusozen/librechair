@@ -169,3 +169,44 @@ func (h *handler) DownloadSubmissionFile(w http.ResponseWriter, r *http.Request,
 		slog.WarnContext(r.Context(), "submission: download interrupted", "file", fileId, "err", err)
 	}
 }
+
+// ---------- decisions ----------
+
+func (h *handler) ChairListDecisions(w http.ResponseWriter, r *http.Request, slug Slug) {
+	out, err := h.svc.ListDecisions(r.Context(), slug)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) ChairSetDecisions(w http.ResponseWriter, r *http.Request, slug Slug) {
+	var in ChairSetDecisionsJSONRequestBody
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	items := make([]DecisionInput, 0, len(in.Items))
+	for _, it := range in.Items {
+		items = append(items, DecisionInput{SubmissionID: it.SubmissionId, Decision: string(it.Decision), Note: it.Note})
+	}
+	out, err := h.svc.SetDecisions(r.Context(), slug, items)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) ChairNotifyDecisions(w http.ResponseWriter, r *http.Request, slug Slug) {
+	var in ChairNotifyDecisionsJSONRequestBody
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	notified, skipped, err := h.svc.NotifyDecisions(r.Context(), slug, in.SubmissionIds)
+	reply(w, r, http.StatusOK, map[string]int{"notified": notified, "skipped": skipped}, err)
+}
+
+func (h *handler) ChairMarkPresented(w http.ResponseWriter, r *http.Request, slug Slug) {
+	var in ChairMarkPresentedJSONRequestBody
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	n, err := h.svc.MarkPresented(r.Context(), slug, in.SubmissionIds, in.Presented)
+	reply(w, r, http.StatusOK, map[string]int{"updated": n}, err)
+}

@@ -1,0 +1,43 @@
+body {
+  font-family: Georgia, "Times New Roman", "Liberation Serif", serif;
+  color: #1f2933;
+}
+.certificate { width: 297mm; height: 210mm; box-sizing: border-box; padding: 10mm; overflow: hidden; }
+.frame { height: 100%; box-sizing: border-box; border: 2.5mm solid #1d3b6e; padding: 1.8mm; }
+.inner {
+  height: 100%;
+  box-sizing: border-box;
+  border: 0.5mm solid #b08d3c;
+  padding: 13mm 20mm 9mm;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.conf-acronym {
+  font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
+  font-size: 11pt;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: #b08d3c;
+}
+h1 { font-size: 32pt; font-weight: normal; letter-spacing: 0.03em; color: #1d3b6e; margin: 4mm 0 7mm; }
+.lead { font-style: italic; font-size: 13pt; color: #52606d; margin: 0 0 3mm; }
+.name { font-size: 30pt; padding: 0 12mm 2mm; margin: 1mm 0 6mm; border-bottom: 0.4mm solid #b08d3c; }
+.paper-title { font-size: 15pt; font-weight: bold; max-width: 220mm; margin: 0 0 4mm; line-height: 1.3; }
+.event { font-size: 12.5pt; max-width: 220mm; margin: 0; line-height: 1.4; }
+.footer-row {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
+}
+.cell { width: 68mm; }
+.line-value { font-size: 11pt; padding-bottom: 1.5mm; border-bottom: 0.3mm solid #9aa5b1; }
+.line-label { margin-top: 1.5mm; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #7b8794; }
+.signature { display: block; max-height: 16mm; max-width: 55mm; margin: 0 auto 1mm; }
+.verify { width: 52mm; display: flex; flex-direction: column; align-items: flex-end; }
+.qr { width: 20mm; height: 20mm; }
+.url { margin-top: 1mm; font-size: 6.5pt; color: #7b8794; text-align: right; word-break: break-all; }

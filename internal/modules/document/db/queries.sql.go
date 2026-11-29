@@ -7,15 +7,517 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholder = `-- name: Placeholder :one
-SELECT 1
+const copyTemplates = `-- name: CopyTemplates :exec
+INSERT INTO document_templates (conference_id, kind, html, css, landscape, signer_name, signer_title)
+SELECT $1::uuid, kind, html, css, landscape, signer_name, signer_title
+FROM document_templates WHERE conference_id = $2::uuid
+ON CONFLICT (conference_id, kind) DO NOTHING
 `
 
-func (q *Queries) Placeholder(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholder)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+type CopyTemplatesParams struct {
+	NewConferenceID    uuid.UUID
+	SourceConferenceID uuid.UUID
+}
+
+func (q *Queries) CopyTemplates(ctx context.Context, arg CopyTemplatesParams) error {
+	_, err := q.db.Exec(ctx, copyTemplates, arg.NewConferenceID, arg.SourceConferenceID)
+	return err
+}
+
+const countDownload = `-- name: CountDownload :exec
+UPDATE issued_documents SET download_count = download_count + 1 WHERE id = $1
+`
+
+func (q *Queries) CountDownload(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, countDownload, id)
+	return err
+}
+
+const createDocument = `-- name: CreateDocument :one
+INSERT INTO issued_documents (id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, event_key)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+RETURNING id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key
+`
+
+type CreateDocumentParams struct {
+	ID             uuid.UUID
+	ConferenceID   uuid.UUID
+	SubmissionID   uuid.UUID
+	AuthorID       uuid.NullUUID
+	Kind           string
+	RecipientName  string
+	RecipientEmail string
+	PublicToken    uuid.UUID
+	StorageKey     string
+	EventKey       string
+}
+
+func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) (IssuedDocument, error) {
+	row := q.db.QueryRow(ctx, createDocument,
+		arg.ID,
+		arg.ConferenceID,
+		arg.SubmissionID,
+		arg.AuthorID,
+		arg.Kind,
+		arg.RecipientName,
+		arg.RecipientEmail,
+		arg.PublicToken,
+		arg.StorageKey,
+		arg.EventKey,
+	)
+	var i IssuedDocument
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.SubmissionID,
+		&i.AuthorID,
+		&i.Kind,
+		&i.RecipientName,
+		&i.RecipientEmail,
+		&i.PublicToken,
+		&i.StorageKey,
+		&i.IssuedAt,
+		&i.EmailedAt,
+		&i.DownloadCount,
+		&i.RevokedAt,
+		&i.EventKey,
+	)
+	return i, err
+}
+
+const ensureTemplate = `-- name: EnsureTemplate :exec
+INSERT INTO document_templates (conference_id, kind, html, landscape) VALUES ($1, $2, '', $3)
+ON CONFLICT (conference_id, kind) DO NOTHING
+`
+
+type EnsureTemplateParams struct {
+	ConferenceID uuid.UUID
+	Kind         string
+	Landscape    bool
+}
+
+func (q *Queries) EnsureTemplate(ctx context.Context, arg EnsureTemplateParams) error {
+	_, err := q.db.Exec(ctx, ensureTemplate, arg.ConferenceID, arg.Kind, arg.Landscape)
+	return err
+}
+
+const eventDocumentExists = `-- name: EventDocumentExists :one
+SELECT EXISTS (SELECT 1 FROM issued_documents WHERE event_key = $1 AND revoked_at IS NULL)
+`
+
+func (q *Queries) EventDocumentExists(ctx context.Context, eventKey string) (bool, error) {
+	row := q.db.QueryRow(ctx, eventDocumentExists, eventKey)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const getDocument = `-- name: GetDocument :one
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE id = $1
+`
+
+func (q *Queries) GetDocument(ctx context.Context, id uuid.UUID) (IssuedDocument, error) {
+	row := q.db.QueryRow(ctx, getDocument, id)
+	var i IssuedDocument
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.SubmissionID,
+		&i.AuthorID,
+		&i.Kind,
+		&i.RecipientName,
+		&i.RecipientEmail,
+		&i.PublicToken,
+		&i.StorageKey,
+		&i.IssuedAt,
+		&i.EmailedAt,
+		&i.DownloadCount,
+		&i.RevokedAt,
+		&i.EventKey,
+	)
+	return i, err
+}
+
+const getDocumentByToken = `-- name: GetDocumentByToken :one
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE public_token = $1
+`
+
+func (q *Queries) GetDocumentByToken(ctx context.Context, publicToken uuid.UUID) (IssuedDocument, error) {
+	row := q.db.QueryRow(ctx, getDocumentByToken, publicToken)
+	var i IssuedDocument
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.SubmissionID,
+		&i.AuthorID,
+		&i.Kind,
+		&i.RecipientName,
+		&i.RecipientEmail,
+		&i.PublicToken,
+		&i.StorageKey,
+		&i.IssuedAt,
+		&i.EmailedAt,
+		&i.DownloadCount,
+		&i.RevokedAt,
+		&i.EventKey,
+	)
+	return i, err
+}
+
+const getDocumentsByIDs = `-- name: GetDocumentsByIDs :many
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE id = ANY($1::uuid[])
+`
+
+func (q *Queries) GetDocumentsByIDs(ctx context.Context, ids []uuid.UUID) ([]IssuedDocument, error) {
+	rows, err := q.db.Query(ctx, getDocumentsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []IssuedDocument{}
+	for rows.Next() {
+		var i IssuedDocument
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.SubmissionID,
+			&i.AuthorID,
+			&i.Kind,
+			&i.RecipientName,
+			&i.RecipientEmail,
+			&i.PublicToken,
+			&i.StorageKey,
+			&i.IssuedAt,
+			&i.EmailedAt,
+			&i.DownloadCount,
+			&i.RevokedAt,
+			&i.EventKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getTemplate = `-- name: GetTemplate :one
+SELECT conference_id, kind, html, css, landscape, background_storage_key, signature_storage_key, signer_name, signer_title, updated_at FROM document_templates WHERE conference_id = $1 AND kind = $2
+`
+
+type GetTemplateParams struct {
+	ConferenceID uuid.UUID
+	Kind         string
+}
+
+func (q *Queries) GetTemplate(ctx context.Context, arg GetTemplateParams) (DocumentTemplate, error) {
+	row := q.db.QueryRow(ctx, getTemplate, arg.ConferenceID, arg.Kind)
+	var i DocumentTemplate
+	err := row.Scan(
+		&i.ConferenceID,
+		&i.Kind,
+		&i.Html,
+		&i.Css,
+		&i.Landscape,
+		&i.BackgroundStorageKey,
+		&i.SignatureStorageKey,
+		&i.SignerName,
+		&i.SignerTitle,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const listConferenceDocuments = `-- name: ListConferenceDocuments :many
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents
+WHERE conference_id = $1 AND ($2::text IS NULL OR kind = $2::text)
+ORDER BY issued_at DESC, id DESC
+`
+
+type ListConferenceDocumentsParams struct {
+	ConferenceID uuid.UUID
+	Kind         pgtype.Text
+}
+
+func (q *Queries) ListConferenceDocuments(ctx context.Context, arg ListConferenceDocumentsParams) ([]IssuedDocument, error) {
+	rows, err := q.db.Query(ctx, listConferenceDocuments, arg.ConferenceID, arg.Kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []IssuedDocument{}
+	for rows.Next() {
+		var i IssuedDocument
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.SubmissionID,
+			&i.AuthorID,
+			&i.Kind,
+			&i.RecipientName,
+			&i.RecipientEmail,
+			&i.PublicToken,
+			&i.StorageKey,
+			&i.IssuedAt,
+			&i.EmailedAt,
+			&i.DownloadCount,
+			&i.RevokedAt,
+			&i.EventKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubmissionDocuments = `-- name: ListSubmissionDocuments :many
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE submission_id = $1 AND revoked_at IS NULL ORDER BY issued_at DESC
+`
+
+func (q *Queries) ListSubmissionDocuments(ctx context.Context, submissionID uuid.UUID) ([]IssuedDocument, error) {
+	rows, err := q.db.Query(ctx, listSubmissionDocuments, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []IssuedDocument{}
+	for rows.Next() {
+		var i IssuedDocument
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.SubmissionID,
+			&i.AuthorID,
+			&i.Kind,
+			&i.RecipientName,
+			&i.RecipientEmail,
+			&i.PublicToken,
+			&i.StorageKey,
+			&i.IssuedAt,
+			&i.EmailedAt,
+			&i.DownloadCount,
+			&i.RevokedAt,
+			&i.EventKey,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTemplates = `-- name: ListTemplates :many
+SELECT conference_id, kind, html, css, landscape, background_storage_key, signature_storage_key, signer_name, signer_title, updated_at FROM document_templates WHERE conference_id = $1
+`
+
+func (q *Queries) ListTemplates(ctx context.Context, conferenceID uuid.UUID) ([]DocumentTemplate, error) {
+	rows, err := q.db.Query(ctx, listTemplates, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DocumentTemplate{}
+	for rows.Next() {
+		var i DocumentTemplate
+		if err := rows.Scan(
+			&i.ConferenceID,
+			&i.Kind,
+			&i.Html,
+			&i.Css,
+			&i.Landscape,
+			&i.BackgroundStorageKey,
+			&i.SignatureStorageKey,
+			&i.SignerName,
+			&i.SignerTitle,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markEmailed = `-- name: MarkEmailed :exec
+UPDATE issued_documents SET emailed_at = now() WHERE id = $1
+`
+
+func (q *Queries) MarkEmailed(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markEmailed, id)
+	return err
+}
+
+const resetTemplate = `-- name: ResetTemplate :exec
+UPDATE document_templates SET html = '', css = '', landscape = $1, updated_at = now()
+WHERE conference_id = $2 AND kind = $3
+`
+
+type ResetTemplateParams struct {
+	Landscape    bool
+	ConferenceID uuid.UUID
+	Kind         string
+}
+
+// Back to the built-in html/css/orientation (empty html = default); images and signer are kept.
+func (q *Queries) ResetTemplate(ctx context.Context, arg ResetTemplateParams) error {
+	_, err := q.db.Exec(ctx, resetTemplate, arg.Landscape, arg.ConferenceID, arg.Kind)
+	return err
+}
+
+const revokeAuthorCertificates = `-- name: RevokeAuthorCertificates :many
+UPDATE issued_documents SET revoked_at = now()
+WHERE submission_id = $1 AND author_id = $2 AND kind = 'certificate' AND revoked_at IS NULL
+RETURNING id
+`
+
+type RevokeAuthorCertificatesParams struct {
+	SubmissionID uuid.UUID
+	AuthorID     uuid.NullUUID
+}
+
+func (q *Queries) RevokeAuthorCertificates(ctx context.Context, arg RevokeAuthorCertificatesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeAuthorCertificates, arg.SubmissionID, arg.AuthorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeDocument = `-- name: RevokeDocument :exec
+UPDATE issued_documents SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeDocument(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, revokeDocument, id)
+	return err
+}
+
+const revokeLetters = `-- name: RevokeLetters :many
+UPDATE issued_documents SET revoked_at = now()
+WHERE submission_id = $1 AND kind = 'acceptance_letter' AND revoked_at IS NULL
+RETURNING id
+`
+
+// Revokes the current acceptance letter(s) of a submission (re-issue).
+func (q *Queries) RevokeLetters(ctx context.Context, submissionID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeLetters, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const saveTemplate = `-- name: SaveTemplate :one
+INSERT INTO document_templates (conference_id, kind, html, css, landscape, signer_name, signer_title)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (conference_id, kind) DO UPDATE SET html = EXCLUDED.html, css = EXCLUDED.css, landscape = EXCLUDED.landscape,
+    signer_name = EXCLUDED.signer_name, signer_title = EXCLUDED.signer_title, updated_at = now()
+RETURNING conference_id, kind, html, css, landscape, background_storage_key, signature_storage_key, signer_name, signer_title, updated_at
+`
+
+type SaveTemplateParams struct {
+	ConferenceID uuid.UUID
+	Kind         string
+	Html         string
+	Css          string
+	Landscape    bool
+	SignerName   string
+	SignerTitle  string
+}
+
+func (q *Queries) SaveTemplate(ctx context.Context, arg SaveTemplateParams) (DocumentTemplate, error) {
+	row := q.db.QueryRow(ctx, saveTemplate,
+		arg.ConferenceID,
+		arg.Kind,
+		arg.Html,
+		arg.Css,
+		arg.Landscape,
+		arg.SignerName,
+		arg.SignerTitle,
+	)
+	var i DocumentTemplate
+	err := row.Scan(
+		&i.ConferenceID,
+		&i.Kind,
+		&i.Html,
+		&i.Css,
+		&i.Landscape,
+		&i.BackgroundStorageKey,
+		&i.SignatureStorageKey,
+		&i.SignerName,
+		&i.SignerTitle,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const setBackgroundKey = `-- name: SetBackgroundKey :exec
+UPDATE document_templates SET background_storage_key = $3, updated_at = now() WHERE conference_id = $1 AND kind = $2
+`
+
+type SetBackgroundKeyParams struct {
+	ConferenceID         uuid.UUID
+	Kind                 string
+	BackgroundStorageKey string
+}
+
+func (q *Queries) SetBackgroundKey(ctx context.Context, arg SetBackgroundKeyParams) error {
+	_, err := q.db.Exec(ctx, setBackgroundKey, arg.ConferenceID, arg.Kind, arg.BackgroundStorageKey)
+	return err
+}
+
+const setSignatureKey = `-- name: SetSignatureKey :exec
+UPDATE document_templates SET signature_storage_key = $3, updated_at = now() WHERE conference_id = $1 AND kind = $2
+`
+
+type SetSignatureKeyParams struct {
+	ConferenceID        uuid.UUID
+	Kind                string
+	SignatureStorageKey string
+}
+
+func (q *Queries) SetSignatureKey(ctx context.Context, arg SetSignatureKeyParams) error {
+	_, err := q.db.Exec(ctx, setSignatureKey, arg.ConferenceID, arg.Kind, arg.SignatureStorageKey)
+	return err
 }

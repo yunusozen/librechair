@@ -10,28 +10,32 @@ import (
 )
 
 type Conference struct {
-	ID                  uuid.UUID
-	Slug                string
-	Name                string
-	Acronym             string
-	Status              string // draft | open | review | decisions | camera_ready | finished | archived
-	Timezone            string
-	SubmissionDeadline  *time.Time
-	ReviewDeadline      *time.Time
-	CameraReadyDeadline *time.Time
-	BlindReview         string // single | double
-	ReviewersPerPaper   int
-	MaxUploadMB         int
-	AllowSupplementary  bool
-	AuthorsSeeReviews   bool
-	PCSeeOtherReviews   bool
-	BiddingOpen         bool
-	ReminderDaysBefore  int
-	AIEnabled           bool
-	AIInstructions      string
-	ContactEmail        string
-	Tracks              []Item
-	Topics              []Item
+	ID                    uuid.UUID
+	Slug                  string
+	Name                  string
+	Acronym               string
+	Status                string // draft | open | review | decisions | camera_ready | finished | archived
+	Timezone              string
+	SubmissionDeadline    *time.Time
+	ReviewDeadline        *time.Time
+	CameraReadyDeadline   *time.Time
+	BlindReview           string // single | double
+	ReviewersPerPaper     int
+	MaxUploadMB           int
+	AllowSupplementary    bool
+	AuthorsSeeReviews     bool
+	PCSeeOtherReviews     bool
+	BiddingOpen           bool
+	ReminderDaysBefore    int
+	AIEnabled             bool
+	AIInstructions        string
+	ContactEmail          string
+	Location              string
+	StartDate             *time.Time // date only (UTC midnight); nil when not set
+	EndDate               *time.Time
+	CertificateRecipients string // presenters | all
+	Tracks                []Item
+	Topics                []Item
 }
 
 type Item struct {

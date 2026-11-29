@@ -7,8 +7,10 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const copyEmailTemplates = `-- name: CopyEmailTemplates :exec
@@ -25,6 +27,35 @@ type CopyEmailTemplatesParams struct {
 func (q *Queries) CopyEmailTemplates(ctx context.Context, arg CopyEmailTemplatesParams) error {
 	_, err := q.db.Exec(ctx, copyEmailTemplates, arg.NewConferenceID, arg.SourceConferenceID)
 	return err
+}
+
+const countConferenceEmails = `-- name: CountConferenceEmails :one
+SELECT count(*)::int
+FROM outgoing_emails
+WHERE conference_id = $1::uuid
+  AND ($2::text IS NULL OR template_key = $2::text)
+  AND ($3::text IS NULL OR status = $3::text)
+  AND ($4::text = '' OR subject ILIKE '%' || $4::text || '%'
+       OR array_to_string(to_addresses, ' ') ILIKE '%' || $4::text || '%')
+`
+
+type CountConferenceEmailsParams struct {
+	ConferenceID uuid.UUID
+	TemplateKey  pgtype.Text
+	Status       pgtype.Text
+	Search       string
+}
+
+func (q *Queries) CountConferenceEmails(ctx context.Context, arg CountConferenceEmailsParams) (int32, error) {
+	row := q.db.QueryRow(ctx, countConferenceEmails,
+		arg.ConferenceID,
+		arg.TemplateKey,
+		arg.Status,
+		arg.Search,
+	)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const createOutgoingEmail = `-- name: CreateOutgoingEmail :one
@@ -58,6 +89,51 @@ func (q *Queries) CreateOutgoingEmail(ctx context.Context, arg CreateOutgoingEma
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const deleteEmailTemplate = `-- name: DeleteEmailTemplate :exec
+DELETE FROM email_templates WHERE conference_id = $1 AND key = $2
+`
+
+type DeleteEmailTemplateParams struct {
+	ConferenceID uuid.UUID
+	Key          string
+}
+
+func (q *Queries) DeleteEmailTemplate(ctx context.Context, arg DeleteEmailTemplateParams) error {
+	_, err := q.db.Exec(ctx, deleteEmailTemplate, arg.ConferenceID, arg.Key)
+	return err
+}
+
+const getConferenceEmail = `-- name: GetConferenceEmail :one
+SELECT id, conference_id, submission_id, template_key, to_addresses, cc_addresses, subject, body_text, attachment_document_ids, status, error, attempts, created_at, sent_at FROM outgoing_emails WHERE id = $1 AND conference_id = $2
+`
+
+type GetConferenceEmailParams struct {
+	ID           uuid.UUID
+	ConferenceID uuid.NullUUID
+}
+
+func (q *Queries) GetConferenceEmail(ctx context.Context, arg GetConferenceEmailParams) (OutgoingEmail, error) {
+	row := q.db.QueryRow(ctx, getConferenceEmail, arg.ID, arg.ConferenceID)
+	var i OutgoingEmail
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.SubmissionID,
+		&i.TemplateKey,
+		&i.ToAddresses,
+		&i.CcAddresses,
+		&i.Subject,
+		&i.BodyText,
+		&i.AttachmentDocumentIds,
+		&i.Status,
+		&i.Error,
+		&i.Attempts,
+		&i.CreatedAt,
+		&i.SentAt,
+	)
+	return i, err
 }
 
 const getEmailTemplateOverride = `-- name: GetEmailTemplateOverride :one
@@ -108,6 +184,106 @@ func (q *Queries) GetOutgoingEmail(ctx context.Context, id uuid.UUID) (OutgoingE
 	return i, err
 }
 
+const listConferenceEmails = `-- name: ListConferenceEmails :many
+SELECT id, template_key, to_addresses, subject, status, error, submission_id, created_at, sent_at
+FROM outgoing_emails
+WHERE conference_id = $1::uuid
+  AND ($2::text IS NULL OR template_key = $2::text)
+  AND ($3::text IS NULL OR status = $3::text)
+  AND ($4::text = '' OR subject ILIKE '%' || $4::text || '%'
+       OR array_to_string(to_addresses, ' ') ILIKE '%' || $4::text || '%')
+ORDER BY created_at DESC, id DESC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListConferenceEmailsParams struct {
+	ConferenceID uuid.UUID
+	TemplateKey  pgtype.Text
+	Status       pgtype.Text
+	Search       string
+	Off          int32
+	Lim          int32
+}
+
+type ListConferenceEmailsRow struct {
+	ID           uuid.UUID
+	TemplateKey  string
+	ToAddresses  []string
+	Subject      string
+	Status       string
+	Error        string
+	SubmissionID uuid.NullUUID
+	CreatedAt    time.Time
+	SentAt       *time.Time
+}
+
+func (q *Queries) ListConferenceEmails(ctx context.Context, arg ListConferenceEmailsParams) ([]ListConferenceEmailsRow, error) {
+	rows, err := q.db.Query(ctx, listConferenceEmails,
+		arg.ConferenceID,
+		arg.TemplateKey,
+		arg.Status,
+		arg.Search,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListConferenceEmailsRow{}
+	for rows.Next() {
+		var i ListConferenceEmailsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TemplateKey,
+			&i.ToAddresses,
+			&i.Subject,
+			&i.Status,
+			&i.Error,
+			&i.SubmissionID,
+			&i.CreatedAt,
+			&i.SentAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEmailTemplateOverrides = `-- name: ListEmailTemplateOverrides :many
+SELECT conference_id, key, subject, body, updated_at FROM email_templates WHERE conference_id = $1
+`
+
+func (q *Queries) ListEmailTemplateOverrides(ctx context.Context, conferenceID uuid.UUID) ([]EmailTemplate, error) {
+	rows, err := q.db.Query(ctx, listEmailTemplateOverrides, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []EmailTemplate{}
+	for rows.Next() {
+		var i EmailTemplate
+		if err := rows.Scan(
+			&i.ConferenceID,
+			&i.Key,
+			&i.Subject,
+			&i.Body,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markEmailFailed = `-- name: MarkEmailFailed :exec
 UPDATE outgoing_emails SET status = $2, error = $3, attempts = attempts + 1 WHERE id = $1
 `
@@ -130,4 +306,36 @@ UPDATE outgoing_emails SET status = 'sent', sent_at = now(), error = '', attempt
 func (q *Queries) MarkEmailSent(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, markEmailSent, id)
 	return err
+}
+
+const upsertEmailTemplate = `-- name: UpsertEmailTemplate :one
+INSERT INTO email_templates (conference_id, key, subject, body)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (conference_id, key) DO UPDATE SET subject = EXCLUDED.subject, body = EXCLUDED.body, updated_at = now()
+RETURNING conference_id, key, subject, body, updated_at
+`
+
+type UpsertEmailTemplateParams struct {
+	ConferenceID uuid.UUID
+	Key          string
+	Subject      string
+	Body         string
+}
+
+func (q *Queries) UpsertEmailTemplate(ctx context.Context, arg UpsertEmailTemplateParams) (EmailTemplate, error) {
+	row := q.db.QueryRow(ctx, upsertEmailTemplate,
+		arg.ConferenceID,
+		arg.Key,
+		arg.Subject,
+		arg.Body,
+	)
+	var i EmailTemplate
+	err := row.Scan(
+		&i.ConferenceID,
+		&i.Key,
+		&i.Subject,
+		&i.Body,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

@@ -2,16 +2,33 @@ package notification
 
 import (
 	"context"
+	"net/http"
 	"net/url"
+
+	"github.com/go-chi/chi/v5"
 
 	"github.com/google/uuid"
 	"github.com/riverqueue/river"
 
 	"github.com/librechair/librechair/internal/platform/events"
+	"github.com/librechair/librechair/internal/platform/httpx"
 	"github.com/librechair/librechair/internal/platform/queue"
 )
 
-type Module struct{ Service *Service }
+type Module struct {
+	Service *Service
+	h       *handler
+}
+
+// Routes mounts the generated router, so every operation in api/notification.yaml is served.
+func (m *Module) Routes(r chi.Router) {
+	HandlerWithOptions(m.h, ChiServerOptions{
+		BaseRouter: r,
+		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			httpx.WriteError(w, r, httpx.BadRequest(err.Error()))
+		},
+	})
+}
 
 func NewModule(svc *Service, q *queue.Queue, bus *events.Bus) *Module {
 	river.AddWorker(q.Workers, &deliverWorker{svc: svc})
@@ -33,7 +50,8 @@ func NewModule(svc *Service, q *queue.Queue, bus *events.Bus) *Module {
 	subscribeConference(svc, bus)
 	subscribeSubmission(svc, bus)
 	subscribeReview(svc, bus)
-	return &Module{Service: svc}
+	subscribeDecision(svc, bus)
+	return &Module{Service: svc, h: &handler{svc: svc}}
 }
 
 func roleText(role string) string {

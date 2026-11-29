@@ -24,6 +24,7 @@ import {
 } from "./api";
 import { DoubleBlindNotice, FILE_KIND_LABELS, FileDropzone, SubStatusBadge, formatBytes, useFlash } from "./components";
 import { subPaths, useRouteParam } from "./nav";
+import { AuthorReviewsSection, DecisionPanel, DocumentsSection } from "./OutcomeSections";
 
 /** /submissions/$submissionId */
 export function SubmissionDetailPage() {
@@ -97,13 +98,8 @@ function Detail({ d, flash, onDismiss }: { d: SubDetail; flash: string | null; o
         )}
       </div>
 
-      {d.decisionNote && d.status !== "submitted" && (
-        <Section title="Decision">
-          <Alert kind={d.status === "accepted" ? "success" : d.status === "rejected" ? "error" : "info"}>
-            <PlainText text={d.decisionNote} />
-          </Alert>
-        </Section>
-      )}
+      <DecisionPanel d={d} onUploadCameraReady={() => setUploadOpen(true)} />
+      <DocumentsSection d={d} />
 
       <Section title="Abstract">
         <PlainText text={d.abstract} className="text-[15px] leading-relaxed" />
@@ -132,6 +128,8 @@ function Detail({ d, flash, onDismiss }: { d: SubDetail; flash: string | null; o
         <FilesList d={d} />
       </Section>
 
+      <AuthorReviewsSection d={d} />
+
       <p className="text-xs text-muted">
         Submitted {formatInstant(d.createdAt, d.timezone)} · last updated {formatInstant(d.updatedAt, d.timezone)}
       </p>
@@ -145,7 +143,8 @@ function Detail({ d, flash, onDismiss }: { d: SubDetail; flash: string | null; o
 function DeadlineInfo({ d }: { d: SubDetail }) {
   const lines: string[] = [];
   if (d.permissions.canEdit && d.submissionDeadline) lines.push(`You can edit until ${formatInstant(d.submissionDeadline, d.timezone)}.`);
-  if (d.permissions.canUploadCameraReady && d.cameraReadyDeadline)
+  // The camera-ready deadline is shown in the decision panel for accepted papers.
+  if (d.permissions.canUploadCameraReady && d.cameraReadyDeadline && d.status !== "accepted")
     lines.push(`Camera-ready version due ${formatInstant(d.cameraReadyDeadline, d.timezone)}.`);
   if (!lines.length) return null;
   return (

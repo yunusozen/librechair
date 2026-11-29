@@ -19,3 +19,38 @@ SELECT * FROM email_templates WHERE conference_id = $1 AND key = $2;
 INSERT INTO email_templates (conference_id, key, subject, body)
 SELECT @new_conference_id::uuid, key, subject, body FROM email_templates WHERE conference_id = @source_conference_id::uuid
 ON CONFLICT (conference_id, key) DO NOTHING;
+
+-- name: ListEmailTemplateOverrides :many
+SELECT * FROM email_templates WHERE conference_id = $1;
+
+-- name: UpsertEmailTemplate :one
+INSERT INTO email_templates (conference_id, key, subject, body)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (conference_id, key) DO UPDATE SET subject = EXCLUDED.subject, body = EXCLUDED.body, updated_at = now()
+RETURNING *;
+
+-- name: DeleteEmailTemplate :exec
+DELETE FROM email_templates WHERE conference_id = $1 AND key = $2;
+
+-- name: ListConferenceEmails :many
+SELECT id, template_key, to_addresses, subject, status, error, submission_id, created_at, sent_at
+FROM outgoing_emails
+WHERE conference_id = @conference_id::uuid
+  AND (sqlc.narg(template_key)::text IS NULL OR template_key = sqlc.narg(template_key)::text)
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (@search::text = '' OR subject ILIKE '%' || @search::text || '%'
+       OR array_to_string(to_addresses, ' ') ILIKE '%' || @search::text || '%')
+ORDER BY created_at DESC, id DESC
+LIMIT @lim::int OFFSET @off::int;
+
+-- name: CountConferenceEmails :one
+SELECT count(*)::int
+FROM outgoing_emails
+WHERE conference_id = @conference_id::uuid
+  AND (sqlc.narg(template_key)::text IS NULL OR template_key = sqlc.narg(template_key)::text)
+  AND (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status)::text)
+  AND (@search::text = '' OR subject ILIKE '%' || @search::text || '%'
+       OR array_to_string(to_addresses, ' ') ILIKE '%' || @search::text || '%');
+
+-- name: GetConferenceEmail :one
+SELECT * FROM outgoing_emails WHERE id = $1 AND conference_id = $2;

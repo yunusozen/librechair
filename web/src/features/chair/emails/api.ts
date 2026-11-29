@@ -1,0 +1,93 @@
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
+import { ApiError, call, client, type Schemas } from "@/lib/api";
+
+export type MailTemplate = Schemas["MailTemplate"];
+export type MailTemplateInput = Schemas["MailTemplateInput"];
+export type MailAudience = Schemas["MailAudience"];
+export type MailLogItem = Schemas["MailLogItem"];
+export type MailLogDetail = Schemas["MailLogDetail"];
+export type MailStatus = MailLogItem["status"];
+
+export const PAGE_SIZE = 50;
+
+/** Query keys (all under ["conference", slug, "emails"]). */
+export const mailKeys = {
+  all: (slug: string) => ["conference", slug, "emails"] as const,
+  templates: (slug: string) => ["conference", slug, "emails", "templates"] as const,
+  preview: (slug: string, key: string, body: MailTemplateInput) => ["conference", slug, "emails", "preview", key, body] as const,
+  log: (slug: string, f: LogFilter) => ["conference", slug, "emails", "log", f] as const,
+  detail: (slug: string, id: string) => ["conference", slug, "emails", "detail", id] as const,
+};
+
+export interface LogFilter {
+  status: MailStatus | "";
+  templateKey: string;
+  search: string;
+  offset: number;
+}
+
+export const templatesQuery = (slug: string) =>
+  queryOptions({
+    queryKey: mailKeys.templates(slug),
+    queryFn: () => call(client.GET("/api/conferences/{slug}/email-templates", { params: { path: { slug } } })),
+  });
+
+export const previewQuery = (slug: string, key: string, body: MailTemplateInput) =>
+  queryOptions({
+    queryKey: mailKeys.preview(slug, key, body),
+    queryFn: () => call(client.POST("/api/conferences/{slug}/email-templates/{key}/preview", { params: { path: { slug, key } }, body })),
+    placeholderData: keepPreviousData,
+    retry: false,
+    staleTime: Infinity,
+  });
+
+export const logQuery = (slug: string, f: LogFilter) =>
+  queryOptions({
+    queryKey: mailKeys.log(slug, f),
+    queryFn: () =>
+      call(
+        client.GET("/api/conferences/{slug}/emails", {
+          params: {
+            path: { slug },
+            query: {
+              limit: PAGE_SIZE,
+              offset: f.offset,
+              ...(f.status ? { status: f.status } : {}),
+              ...(f.templateKey ? { templateKey: f.templateKey } : {}),
+              ...(f.search ? { search: f.search } : {}),
+            },
+          },
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  });
+
+export const detailQuery = (slug: string, emailId: string) =>
+  queryOptions({
+    queryKey: mailKeys.detail(slug, emailId),
+    queryFn: () => call(client.GET("/api/conferences/{slug}/emails/{emailId}", { params: { path: { slug, emailId } } })),
+  });
+
+export const AUDIENCES: { value: MailAudience; label: string; hint: string }[] = [
+  { value: "all_authors", label: "All authors", hint: "Submitters and all listed authors of every non-withdrawn submission." },
+  { value: "accepted_authors", label: "Authors of accepted papers", hint: "Submitters and all listed authors of accepted papers." },
+  { value: "rejected_authors", label: "Authors of rejected papers", hint: "Submitters and all listed authors of rejected papers." },
+  { value: "undecided_authors", label: "Authors awaiting a decision", hint: "Submitters and all listed authors of papers without a decision yet." },
+  { value: "presenters", label: "Presenting authors", hint: "Authors marked as presenting an accepted paper." },
+  { value: "pc_members", label: "Program committee", hint: "Every member of the program committee." },
+  { value: "pending_reviewers", label: "Reviewers with pending reviews", hint: "PC members who still have unsubmitted reviews." },
+];
+
+export const BULK_PLACEHOLDERS = [
+  { token: "{{.Name}}", description: "Recipient's full name" },
+  { token: "{{.ConferenceName}}", description: "Conference name" },
+  { token: "{{.Acronym}}", description: "Conference acronym" },
+  { token: "{{.ConferenceURL}}", description: "Link to the conference page" },
+];
+
+export const STATUS_LABELS: Record<MailStatus, string> = { queued: "Queued", sent: "Sent", failed: "Failed" };
+
+export function errorText(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  return "Network error. Please try again.";
+}

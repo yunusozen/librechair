@@ -1,0 +1,44 @@
+<div class="letter">
+  <header class="masthead">
+    <div class="acronym">{{.Conference.Acronym}}</div>
+    <div class="conf-name">{{.Conference.Name}}</div>
+    {{if or .Conference.Dates .Conference.Location}}<div class="conf-meta">{{.Conference.Dates}}{{if and .Conference.Dates .Conference.Location}} &middot; {{end}}{{.Conference.Location}}</div>{{end}}
+  </header>
+
+  <div class="date">{{.IssueDate}}</div>
+
+  <div class="addressee">
+    <div class="label">To</div>
+    <div>{{.Authors}}</div>
+  </div>
+
+  <h1>Letter of Acceptance</h1>
+
+  <div class="paper">
+    <div class="label">Paper #{{.Paper.Number}}</div>
+    <div class="paper-title">{{.Paper.Title}}</div>
+  </div>
+
+  <p>Dear {{.Authors}},</p>
+
+  <p>On behalf of the Program Committee, we are pleased to inform you that the paper above has been accepted for
+  presentation at <strong>{{.Conference.Name}} ({{.Conference.Acronym}})</strong>{{if .Conference.Dates}}, which will take
+  place on {{.Conference.Dates}}{{end}}{{if .Conference.Location}} in {{.Conference.Location}}{{end}}.</p>
+
+  <p>The paper was selected through a peer-review process carried out by the members of the Program Committee.
+  We congratulate you on this achievement and thank you for your contribution to the conference.</p>
+
+  <p>We look forward to welcoming you at {{.Conference.Acronym}}.</p>
+
+  <div class="closing">
+    <p>Sincerely,</p>
+    {{if .SignatureURL}}<img class="signature" src="{{.SignatureURL}}" alt="">{{else}}<div class="signature-space"></div>{{end}}
+    <div class="signer-name">{{if .SignerName}}{{.SignerName}}{{else}}The Program Committee Chairs{{end}}</div>
+    <div class="signer-title">{{if .SignerTitle}}{{.SignerTitle}}{{else}}{{.Conference.Acronym}} Program Committee{{end}}</div>
+  </div>
+
+  <footer class="verify">
+    <img class="qr" src="{{.QRCode}}" alt="">
+    <div>This letter was issued electronically. Verify that it is genuine at<br><span class="url">{{.VerifyURL}}</span></div>
+  </footer>
+</div>

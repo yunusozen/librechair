@@ -13,6 +13,7 @@ import (
 
 	"github.com/librechair/librechair/internal/modules/ai"
 	"github.com/librechair/librechair/internal/modules/conference"
+	"github.com/librechair/librechair/internal/modules/document"
 	"github.com/librechair/librechair/internal/modules/identity"
 	"github.com/librechair/librechair/internal/modules/notification"
 	"github.com/librechair/librechair/internal/modules/review"
@@ -22,6 +23,7 @@ import (
 	"github.com/librechair/librechair/internal/platform/events"
 	"github.com/librechair/librechair/internal/platform/httpx"
 	"github.com/librechair/librechair/internal/platform/mailer"
+	"github.com/librechair/librechair/internal/platform/pdf"
 	"github.com/librechair/librechair/internal/platform/queue"
 	"github.com/librechair/librechair/internal/platform/storage"
 )
@@ -37,6 +39,7 @@ type App struct {
 	Submission *submission.Module
 	Review     *review.Module
 	AI         *ai.Module
+	Document   *document.Module
 	Storage    storage.Storage
 }
 
@@ -57,6 +60,12 @@ func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
 	a.AI = ai.NewModule(ai.NewService(pool, q, a.Conference.Service, a.Submission.Service, a.Conference.Resolver(), analyzer, aiOpts), q, bus)
 	a.Review.Service.SetAIReader(a.AI.Service)
 	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
+	a.Notify.Service.SetDeps(notification.Deps{Conferences: a.Conference.Service, Resolver: a.Conference.Resolver(),
+		Submissions: a.Submission.Service, People: a.Identity.Service})
+	a.Notify.Service.SetReviews(a.Review.Service)
+	a.Document = document.NewModule(document.NewService(pool, store, pdf.New(cfg), a.Conference.Service, a.Conference.Resolver(),
+		a.Submission.Service, a.Identity.Service, a.Notify.Service, cfg), bus)
+	a.Notify.Service.SetAttachments(a.Document.Service)
 
 	if err := q.Build(pool, work, slog.Default()); err != nil {
 		return nil, err
@@ -84,6 +93,8 @@ func (a *App) Router(spa fs.FS) http.Handler {
 		a.Submission.Routes(api)
 		a.Review.Routes(api)
 		a.AI.Routes(api)
+		a.Notify.Routes(api)
+		a.Document.Routes(api)
 		api.HandleFunc("/api/*", func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	})
 

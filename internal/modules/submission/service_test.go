@@ -51,6 +51,7 @@ func setup(t *testing.T) *env {
 	events.Subscribe(bus, "test", func(context.Context, events.SubmissionUpdated) error { return nil })
 	events.Subscribe(bus, "test", func(context.Context, events.SubmissionWithdrawn) error { return nil })
 	events.Subscribe(bus, "test", func(context.Context, events.PaperUploaded) error { return nil })
+	events.Subscribe(bus, "test", func(context.Context, events.DecisionNotified) error { return nil })
 	if err := q.Build(pool, false, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -495,9 +496,10 @@ func TestEditAndWithdraw(t *testing.T) {
 	if _, err := e.svc.Update(ctx, d.Id, in); code(err) != "not_editable" {
 		t.Fatalf("edit withdrawn: %v", err)
 	}
-	// decided papers cannot be withdrawn
+	// papers whose decision was notified cannot be withdrawn
 	d2, _ := e.svc.Create(ctx, c.slug, validInput(c), pdf("p.pdf"))
-	e.exec(`UPDATE submissions SET status = 'rejected', decision_note = 'Out of scope' WHERE id = $1`, d2.Id)
+	e.exec(`UPDATE submissions SET status = 'rejected', decision_note = 'Out of scope',
+		decision_notified_at = now(), notified_status = 'rejected', notified_note = 'Out of scope' WHERE id = $1`, d2.Id)
 	if _, err := e.svc.Withdraw(ctx, d2.Id); code(err) != "not_withdrawable" {
 		t.Fatalf("withdraw decided: %v", err)
 	}
@@ -558,7 +560,7 @@ func TestFileVersions(t *testing.T) {
 	if _, err := e.svc.Upload(ctx, d.Id, "camera_ready", pdf("final.pdf")); code(err) != "not_accepted" {
 		t.Fatalf("camera-ready while submitted: %v", err)
 	}
-	e.exec(`UPDATE submissions SET status = 'accepted' WHERE id = $1`, d.Id)
+	e.exec(`UPDATE submissions SET status = 'accepted', decision_notified_at = now(), notified_status = 'accepted' WHERE id = $1`, d.Id)
 	if _, err := e.svc.Upload(ctx, d.Id, "camera_ready", pdf("final.pdf")); code(err) != "camera_ready_closed" {
 		t.Fatalf("camera-ready during open phase: %v", err)
 	}

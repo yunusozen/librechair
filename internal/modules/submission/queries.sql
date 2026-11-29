@@ -24,8 +24,9 @@ WHERE id = $1
 RETURNING *;
 
 -- name: WithdrawSubmission :one
+-- Authors may withdraw until a decision was notified; an unnotified decision is not revealed by refusing.
 UPDATE submissions SET status = 'withdrawn', updated_at = now()
-WHERE id = $1 AND status = 'submitted'
+WHERE id = $1 AND status <> 'withdrawn' AND notified_status IS NULL
 RETURNING *;
 
 -- name: TouchSubmission :exec
@@ -46,6 +47,37 @@ ORDER BY number;
 SELECT EXISTS (
     SELECT 1 FROM authors WHERE submission_id = @submission_id AND (user_id = @user_id::uuid OR email = @email::citext)
 );
+
+-- ---------- decisions ----------
+
+-- name: ListSubmissionsForUpdate :many
+SELECT * FROM submissions WHERE conference_id = @conference_id AND id = ANY(@ids::uuid[]) ORDER BY id FOR UPDATE;
+
+-- name: SetDecision :one
+-- decided_at is kept when nothing changes and cleared when the decision is cleared.
+UPDATE submissions SET
+    decided_at    = CASE WHEN @status::text = 'submitted' THEN NULL
+                         WHEN status = @status::text AND decision_note = @note::text AND decided_at IS NOT NULL THEN decided_at
+                         ELSE @now::timestamptz END,
+    status        = @status::text,
+    decision_note = @note::text,
+    updated_at    = @now::timestamptz
+WHERE id = @id AND status <> 'withdrawn'
+RETURNING *;
+
+-- name: MarkDecisionNotified :one
+UPDATE submissions SET decision_notified_at = @now::timestamptz, notified_status = status, notified_note = decision_note
+WHERE id = @id AND status IN ('accepted', 'rejected')
+RETURNING *;
+
+-- name: SetPresented :execrows
+UPDATE submissions SET presented = @presented::boolean,
+    presented_at = CASE WHEN @presented::boolean THEN COALESCE(presented_at, @now::timestamptz) ELSE NULL END,
+    updated_at = @now::timestamptz
+WHERE conference_id = @conference_id AND id = ANY(@ids::uuid[]) AND status = 'accepted';
+
+-- name: SubmissionsWithCameraReady :many
+SELECT DISTINCT submission_id FROM submission_files WHERE kind = 'camera_ready' AND submission_id = ANY(@submission_ids::uuid[]);
 
 -- ---------- authors ----------
 

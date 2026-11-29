@@ -107,6 +107,26 @@ const manageChildren = [
   }),
   createRoute({
     getParentRoute: () => manageRoute,
+    path: "decisions",
+    component: lazyRouteComponent(() => import("@/features/chair/decisions/DecisionsPage"), "DecisionsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "presented",
+    component: lazyRouteComponent(() => import("@/features/chair/decisions/PresentedPage"), "PresentedPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "documents",
+    component: lazyRouteComponent(() => import("@/features/chair/documents"), "DocumentsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
+    path: "emails",
+    component: lazyRouteComponent(() => import("@/features/chair/emails"), "EmailsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
     path: "clone",
     component: lazyRouteComponent(() => import("@/features/chair/ClonePage"), "ClonePage"),
   }),
@@ -149,6 +169,11 @@ const routes = [
     path: "/reviews/$assignmentId",
     beforeLoad: requireAuth,
     component: lazyRouteComponent(() => import("@/features/review/ReviewWorkspacePage"), "ReviewWorkspacePage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/verify/$token",
+    component: lazyRouteComponent(() => import("@/features/public/VerifyDocumentPage"), "VerifyDocumentPage"),
   }),
   createRoute({
     getParentRoute: () => rootRoute,

@@ -7,6 +7,7 @@ package db
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -110,7 +111,7 @@ func (q *Queries) CreateFile(ctx context.Context, arg CreateFileParams) (Submiss
 const createSubmission = `-- name: CreateSubmission :one
 INSERT INTO submissions (id, conference_id, track_id, number, title, abstract, keywords, submitter_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note
 `
 
 type CreateSubmissionParams struct {
@@ -153,6 +154,8 @@ func (q *Queries) CreateSubmission(ctx context.Context, arg CreateSubmissionPara
 		&i.PresentedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NotifiedStatus,
+		&i.NotifiedNote,
 	)
 	return i, err
 }
@@ -208,7 +211,7 @@ func (q *Queries) GetFile(ctx context.Context, arg GetFileParams) (SubmissionFil
 }
 
 const getSubmission = `-- name: GetSubmission :one
-SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at FROM submissions WHERE id = $1
+SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note FROM submissions WHERE id = $1
 `
 
 func (q *Queries) GetSubmission(ctx context.Context, id uuid.UUID) (Submission, error) {
@@ -231,12 +234,14 @@ func (q *Queries) GetSubmission(ctx context.Context, id uuid.UUID) (Submission, 
 		&i.PresentedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NotifiedStatus,
+		&i.NotifiedNote,
 	)
 	return i, err
 }
 
 const getSubmissionForUpdate = `-- name: GetSubmissionForUpdate :one
-SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at FROM submissions WHERE id = $1 FOR UPDATE
+SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note FROM submissions WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetSubmissionForUpdate(ctx context.Context, id uuid.UUID) (Submission, error) {
@@ -259,6 +264,8 @@ func (q *Queries) GetSubmissionForUpdate(ctx context.Context, id uuid.UUID) (Sub
 		&i.PresentedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NotifiedStatus,
+		&i.NotifiedNote,
 	)
 	return i, err
 }
@@ -319,7 +326,7 @@ func (q *Queries) ListAuthors(ctx context.Context, submissionIds []uuid.UUID) ([
 }
 
 const listConferenceSubmissions = `-- name: ListConferenceSubmissions :many
-SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at FROM submissions
+SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note FROM submissions
 WHERE conference_id = $1 AND ($2::text IS NULL OR status = $2::text)
 ORDER BY number
 `
@@ -355,6 +362,8 @@ func (q *Queries) ListConferenceSubmissions(ctx context.Context, arg ListConfere
 			&i.PresentedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.NotifiedStatus,
+			&i.NotifiedNote,
 		); err != nil {
 			return nil, err
 		}
@@ -443,7 +452,7 @@ func (q *Queries) ListFilesForSubmissions(ctx context.Context, submissionIds []u
 }
 
 const listMySubmissions = `-- name: ListMySubmissions :many
-SELECT s.id, s.conference_id, s.track_id, s.number, s.title, s.abstract, s.keywords, s.submitter_id, s.status, s.decision_note, s.decided_at, s.decision_notified_at, s.presented, s.presented_at, s.created_at, s.updated_at FROM submissions s
+SELECT s.id, s.conference_id, s.track_id, s.number, s.title, s.abstract, s.keywords, s.submitter_id, s.status, s.decision_note, s.decided_at, s.decision_notified_at, s.presented, s.presented_at, s.created_at, s.updated_at, s.notified_status, s.notified_note FROM submissions s
 WHERE s.submitter_id = $1::uuid
    OR EXISTS (SELECT 1 FROM authors a WHERE a.submission_id = s.id AND (a.user_id = $1::uuid OR a.email = $2::citext))
 ORDER BY s.created_at DESC, s.number DESC
@@ -480,6 +489,8 @@ func (q *Queries) ListMySubmissions(ctx context.Context, arg ListMySubmissionsPa
 			&i.PresentedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.NotifiedStatus,
+			&i.NotifiedNote,
 		); err != nil {
 			return nil, err
 		}
@@ -508,6 +519,56 @@ func (q *Queries) ListSubmissionTopicIDs(ctx context.Context, submissionID uuid.
 			return nil, err
 		}
 		items = append(items, topic_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubmissionsForUpdate = `-- name: ListSubmissionsForUpdate :many
+
+SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note FROM submissions WHERE conference_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE
+`
+
+type ListSubmissionsForUpdateParams struct {
+	ConferenceID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+// ---------- decisions ----------
+func (q *Queries) ListSubmissionsForUpdate(ctx context.Context, arg ListSubmissionsForUpdateParams) ([]Submission, error) {
+	rows, err := q.db.Query(ctx, listSubmissionsForUpdate, arg.ConferenceID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Submission{}
+	for rows.Next() {
+		var i Submission
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.TrackID,
+			&i.Number,
+			&i.Title,
+			&i.Abstract,
+			&i.Keywords,
+			&i.SubmitterID,
+			&i.Status,
+			&i.DecisionNote,
+			&i.DecidedAt,
+			&i.DecisionNotifiedAt,
+			&i.Presented,
+			&i.PresentedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.NotifiedStatus,
+			&i.NotifiedNote,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -551,6 +612,43 @@ func (q *Queries) LockConferenceNumbering(ctx context.Context, conferenceID uuid
 	return err
 }
 
+const markDecisionNotified = `-- name: MarkDecisionNotified :one
+UPDATE submissions SET decision_notified_at = $1::timestamptz, notified_status = status, notified_note = decision_note
+WHERE id = $2 AND status IN ('accepted', 'rejected')
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note
+`
+
+type MarkDecisionNotifiedParams struct {
+	Now time.Time
+	ID  uuid.UUID
+}
+
+func (q *Queries) MarkDecisionNotified(ctx context.Context, arg MarkDecisionNotifiedParams) (Submission, error) {
+	row := q.db.QueryRow(ctx, markDecisionNotified, arg.Now, arg.ID)
+	var i Submission
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.TrackID,
+		&i.Number,
+		&i.Title,
+		&i.Abstract,
+		&i.Keywords,
+		&i.SubmitterID,
+		&i.Status,
+		&i.DecisionNote,
+		&i.DecidedAt,
+		&i.DecisionNotifiedAt,
+		&i.Presented,
+		&i.PresentedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.NotifiedStatus,
+		&i.NotifiedNote,
+	)
+	return i, err
+}
+
 const nextFileVersion = `-- name: NextFileVersion :one
 
 SELECT (COALESCE(MAX(version), 0) + 1)::int FROM submission_files WHERE submission_id = $1 AND kind = $2
@@ -578,6 +676,108 @@ func (q *Queries) NextSubmissionNumber(ctx context.Context, conferenceID uuid.UU
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const setDecision = `-- name: SetDecision :one
+UPDATE submissions SET
+    decided_at    = CASE WHEN $1::text = 'submitted' THEN NULL
+                         WHEN status = $1::text AND decision_note = $2::text AND decided_at IS NOT NULL THEN decided_at
+                         ELSE $3::timestamptz END,
+    status        = $1::text,
+    decision_note = $2::text,
+    updated_at    = $3::timestamptz
+WHERE id = $4 AND status <> 'withdrawn'
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note
+`
+
+type SetDecisionParams struct {
+	Status string
+	Note   string
+	Now    time.Time
+	ID     uuid.UUID
+}
+
+// decided_at is kept when nothing changes and cleared when the decision is cleared.
+func (q *Queries) SetDecision(ctx context.Context, arg SetDecisionParams) (Submission, error) {
+	row := q.db.QueryRow(ctx, setDecision,
+		arg.Status,
+		arg.Note,
+		arg.Now,
+		arg.ID,
+	)
+	var i Submission
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.TrackID,
+		&i.Number,
+		&i.Title,
+		&i.Abstract,
+		&i.Keywords,
+		&i.SubmitterID,
+		&i.Status,
+		&i.DecisionNote,
+		&i.DecidedAt,
+		&i.DecisionNotifiedAt,
+		&i.Presented,
+		&i.PresentedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.NotifiedStatus,
+		&i.NotifiedNote,
+	)
+	return i, err
+}
+
+const setPresented = `-- name: SetPresented :execrows
+UPDATE submissions SET presented = $1::boolean,
+    presented_at = CASE WHEN $1::boolean THEN COALESCE(presented_at, $2::timestamptz) ELSE NULL END,
+    updated_at = $2::timestamptz
+WHERE conference_id = $3 AND id = ANY($4::uuid[]) AND status = 'accepted'
+`
+
+type SetPresentedParams struct {
+	Presented    bool
+	Now          time.Time
+	ConferenceID uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) SetPresented(ctx context.Context, arg SetPresentedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setPresented,
+		arg.Presented,
+		arg.Now,
+		arg.ConferenceID,
+		arg.Ids,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const submissionsWithCameraReady = `-- name: SubmissionsWithCameraReady :many
+SELECT DISTINCT submission_id FROM submission_files WHERE kind = 'camera_ready' AND submission_id = ANY($1::uuid[])
+`
+
+func (q *Queries) SubmissionsWithCameraReady(ctx context.Context, submissionIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, submissionsWithCameraReady, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var submission_id uuid.UUID
+		if err := rows.Scan(&submission_id); err != nil {
+			return nil, err
+		}
+		items = append(items, submission_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const submissionsWithPaper = `-- name: SubmissionsWithPaper :many
@@ -616,7 +816,7 @@ func (q *Queries) TouchSubmission(ctx context.Context, id uuid.UUID) error {
 const updateSubmission = `-- name: UpdateSubmission :one
 UPDATE submissions SET title = $2, abstract = $3, keywords = $4, track_id = $5, updated_at = now()
 WHERE id = $1
-RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note
 `
 
 type UpdateSubmissionParams struct {
@@ -653,16 +853,19 @@ func (q *Queries) UpdateSubmission(ctx context.Context, arg UpdateSubmissionPara
 		&i.PresentedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NotifiedStatus,
+		&i.NotifiedNote,
 	)
 	return i, err
 }
 
 const withdrawSubmission = `-- name: WithdrawSubmission :one
 UPDATE submissions SET status = 'withdrawn', updated_at = now()
-WHERE id = $1 AND status = 'submitted'
-RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at
+WHERE id = $1 AND status <> 'withdrawn' AND notified_status IS NULL
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at, notified_status, notified_note
 `
 
+// Authors may withdraw until a decision was notified; an unnotified decision is not revealed by refusing.
 func (q *Queries) WithdrawSubmission(ctx context.Context, id uuid.UUID) (Submission, error) {
 	row := q.db.QueryRow(ctx, withdrawSubmission, id)
 	var i Submission
@@ -683,6 +886,8 @@ func (q *Queries) WithdrawSubmission(ctx context.Context, id uuid.UUID) (Submiss
 		&i.PresentedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.NotifiedStatus,
+		&i.NotifiedNote,
 	)
 	return i, err
 }

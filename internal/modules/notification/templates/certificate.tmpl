@@ -1,0 +1,17 @@
+{{define "subject"}}{{.Acronym}}: your certificate for paper #{{.Number}}{{end}}
+{{define "body"}}Dear {{.Name}},
+
+Thank you for taking part in {{.ConferenceName}} ({{.Acronym}}). Please find attached your certificate for the paper
+
+#{{.Number}}: {{.Title}}
+
+You can also download the certificate here:
+
+{{.DocumentURL}}
+
+Anyone can confirm that the certificate is genuine at:
+
+{{.VerifyURL}}
+
+{{.SiteName}}
+{{end}}

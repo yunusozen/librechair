@@ -184,6 +184,7 @@ type IssuedDocument struct {
 	EmailedAt      *time.Time
 	DownloadCount  int32
 	RevokedAt      *time.Time
+	EventKey       string
 }
 
 type MemberTopic struct {
@@ -281,6 +282,8 @@ type Submission struct {
 	PresentedAt        *time.Time
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
+	NotifiedStatus     pgtype.Text
+	NotifiedNote       string
 }
 
 type SubmissionFile struct {

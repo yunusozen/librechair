@@ -595,6 +595,50 @@ func (q *Queries) ListOpenAssignments(ctx context.Context) ([]ReviewAssignment, 
 	return items, nil
 }
 
+const listOpenAssignmentsBySubmissions = `-- name: ListOpenAssignmentsBySubmissions :many
+
+SELECT a.id, a.submission_id, a.reviewer_id, a.assigned_by, a.status, a.decline_reason, a.due_at, a.assigned_at, a.last_reminder_at, a.reminder_count, a.due_soon_sent_at, a.overdue_reminders FROM review_assignments a
+LEFT JOIN reviews r ON r.assignment_id = a.id
+WHERE a.submission_id = ANY($1::uuid[]) AND a.status IN ('pending', 'accepted')
+  AND (r.status IS NULL OR r.status <> 'submitted')
+ORDER BY a.reviewer_id
+`
+
+// ---------- author-facing ----------
+// Not declined, review not submitted.
+func (q *Queries) ListOpenAssignmentsBySubmissions(ctx context.Context, submissionIds []uuid.UUID) ([]ReviewAssignment, error) {
+	rows, err := q.db.Query(ctx, listOpenAssignmentsBySubmissions, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ReviewAssignment{}
+	for rows.Next() {
+		var i ReviewAssignment
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.ReviewerID,
+			&i.AssignedBy,
+			&i.Status,
+			&i.DeclineReason,
+			&i.DueAt,
+			&i.AssignedAt,
+			&i.LastReminderAt,
+			&i.ReminderCount,
+			&i.DueSoonSentAt,
+			&i.OverdueReminders,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReviewsByAssignments = `-- name: ListReviewsByAssignments :many
 SELECT assignment_id, overall_score, confidence, originality, technical_quality, clarity, relevance, summary, strengths, weaknesses, comments_to_authors, confidential_comments, ai_draft_used, status, submitted_at, created_at, updated_at FROM reviews WHERE assignment_id = ANY($1::uuid[])
 `

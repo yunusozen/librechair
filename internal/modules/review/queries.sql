@@ -128,3 +128,13 @@ SELECT * FROM discussion_comments WHERE submission_id = $1 ORDER BY created_at, 
 
 -- name: CreateComment :one
 INSERT INTO discussion_comments (submission_id, author_id, body, created_at) VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- ---------- author-facing ----------
+
+-- name: ListOpenAssignmentsBySubmissions :many
+-- Not declined, review not submitted.
+SELECT a.* FROM review_assignments a
+LEFT JOIN reviews r ON r.assignment_id = a.id
+WHERE a.submission_id = ANY(@submission_ids::uuid[]) AND a.status IN ('pending', 'accepted')
+  AND (r.status IS NULL OR r.status <> 'submitted')
+ORDER BY a.reviewer_id;

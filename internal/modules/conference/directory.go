@@ -3,9 +3,11 @@ package conference
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/librechair/librechair/internal/modules/conference/db"
 	"github.com/librechair/librechair/internal/platform/confinfo"
@@ -56,7 +58,8 @@ func (s *Service) toInfo(ctx context.Context, c db.Conference) (confinfo.Confere
 		BlindReview: c.BlindReview, ReviewersPerPaper: int(c.ReviewersPerPaper), MaxUploadMB: int(c.MaxUploadMb),
 		AllowSupplementary: c.AllowSupplementary, AuthorsSeeReviews: c.AuthorsSeeReviews, PCSeeOtherReviews: c.PcSeeOtherReviews,
 		BiddingOpen: c.BiddingOpen, ReminderDaysBefore: int(c.ReminderDaysBefore), AIEnabled: c.AiEnabled,
-		AIInstructions: c.AiInstructions, ContactEmail: c.ContactEmail,
+		AIInstructions: c.AiInstructions, ContactEmail: c.ContactEmail, Location: c.Location,
+		StartDate: infoDate(c.StartDate), EndDate: infoDate(c.EndDate), CertificateRecipients: c.CertificateRecipients,
 	}
 	for _, t := range tracks {
 		info.Tracks = append(info.Tracks, confinfo.Item{ID: t.ID, Name: t.Name})
@@ -65,6 +68,14 @@ func (s *Service) toInfo(ctx context.Context, c db.Conference) (confinfo.Confere
 		info.Topics = append(info.Topics, confinfo.Item{ID: t.ID, Name: t.Name})
 	}
 	return info, nil
+}
+
+func infoDate(d pgtype.Date) *time.Time {
+	if !d.Valid {
+		return nil
+	}
+	t := d.Time
+	return &t
 }
 
 func (s *Service) CommitteeMembers(ctx context.Context, id uuid.UUID) ([]confinfo.Member, error) {

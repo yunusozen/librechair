@@ -19,11 +19,16 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/librechair/librechair/internal/modules/identity"
 	"github.com/librechair/librechair/internal/modules/notification/db"
+	"github.com/librechair/librechair/internal/platform/authz"
 	"github.com/librechair/librechair/internal/platform/config"
+	"github.com/librechair/librechair/internal/platform/confinfo"
 	pdb "github.com/librechair/librechair/internal/platform/db"
 	"github.com/librechair/librechair/internal/platform/mailer"
 	"github.com/librechair/librechair/internal/platform/queue"
+	"github.com/librechair/librechair/internal/platform/reviewinfo"
+	"github.com/librechair/librechair/internal/platform/subinfo"
 )
 
 //go:embed templates/*.tmpl
@@ -49,7 +54,44 @@ type Service struct {
 	queue  *queue.Queue
 	mailer mailer.Mailer
 	cfg    config.Config
+
+	// Set during wiring (SetDeps, SetReviews, SetAttachments); nil in tests of other modules.
+	confs       confinfo.Directory
+	resolver    authz.Resolver
+	subs        subinfo.Directory
+	people      People
+	reviews     reviewinfo.Reader
+	attachments AttachmentSource
 }
+
+// People resolves user accounts (submitter emails for bulk email). Implemented by identity.
+type People interface {
+	UsersByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]identity.PublicUser, error)
+}
+
+// AttachmentSource resolves outgoing_emails.attachment_document_ids into files to attach.
+// Implemented by the document module; revoked documents are left out.
+type AttachmentSource interface {
+	Attachments(ctx context.Context, ids []uuid.UUID) ([]mailer.Attachment, error)
+}
+
+// Deps are the cross-module views the chair endpoints and decision emails need.
+type Deps struct {
+	Conferences confinfo.Directory
+	Resolver    authz.Resolver
+	Submissions subinfo.Directory
+	People      People
+}
+
+func (s *Service) SetDeps(d Deps) {
+	s.confs, s.resolver, s.subs, s.people = d.Conferences, d.Resolver, d.Submissions, d.People
+}
+
+// SetReviews supplies the reviews for decision emails and the pending_reviewers audience.
+func (s *Service) SetReviews(r reviewinfo.Reader) { s.reviews = r }
+
+// SetAttachments supplies the document attachments (set after the document module is built).
+func (s *Service) SetAttachments(a AttachmentSource) { s.attachments = a }
 
 func NewService(pool *pgxpool.Pool, q *queue.Queue, m mailer.Mailer, cfg config.Config) *Service {
 	return &Service{pool: pool, q: db.New(pool), queue: q, mailer: m, cfg: cfg}
@@ -107,24 +149,26 @@ func renderSystem(name string, data any) (subject, body string, err error) {
 // renderOverride renders a conference's customised subject and body (Go text/template, same data
 // keys as the built-in template). Unknown keys are an error so that a typo falls back to the default.
 func renderOverride(subjectSrc, bodySrc string, data any) (subject, body string, err error) {
-	render := func(name, src string) (string, error) {
-		t, err := template.New(name).Option("missingkey=error").Parse(src)
-		if err != nil {
-			return "", err
-		}
-		var b bytes.Buffer
-		if err := t.Execute(&b, data); err != nil {
-			return "", err
-		}
-		return b.String(), nil
-	}
-	if subject, err = render("subject", subjectSrc); err != nil {
+	if subject, err = renderStrict("subject", subjectSrc, data); err != nil {
 		return "", "", err
 	}
-	if body, err = render("body", bodySrc); err != nil {
+	if body, err = renderStrict("body", bodySrc, data); err != nil {
 		return "", "", err
 	}
 	return subject, body, nil
+}
+
+// renderStrict parses and executes one template; a key missing from data is an error.
+func renderStrict(name, src string, data any) (string, error) {
+	t, err := template.New(name).Option("missingkey=error").Parse(src)
+	if err != nil {
+		return "", err
+	}
+	var b bytes.Buffer
+	if err := t.Execute(&b, data); err != nil {
+		return "", err
+	}
+	return b.String(), nil
 }
 
 // render renders template name. Conference-scoped emails use the conference's override from
@@ -183,6 +227,16 @@ func (s *Service) compose(ctx context.Context, name string, conferenceID, submis
 	return Email{ConferenceID: conferenceID, SubmissionID: submissionID, TemplateKey: name, To: to, Subject: subject, Body: body}, true, nil
 }
 
+// ComposeEmail renders a conference-scoped template (the conference's override, if any) into one
+// email addressed to every recipient in to, with documentIDs attached (resolved at delivery).
+// ok is false when there are no recipients. Store it with Enqueue.
+func (s *Service) ComposeEmail(ctx context.Context, name string, conferenceID, submissionID uuid.NullUUID, to []string,
+	data map[string]any, documentIDs []uuid.UUID) (Email, bool, error) {
+	e, ok, err := s.compose(ctx, name, conferenceID, submissionID, to, data)
+	e.DocumentIDs = documentIDs
+	return e, ok, err
+}
+
 // enqueueAll stores several emails atomically, so a retried event never sends only some of them twice.
 func (s *Service) enqueueAll(ctx context.Context, emails []Email) error {
 	return pdb.InTx(ctx, s.pool, func(tx pgx.Tx) error {
@@ -222,7 +276,14 @@ func (w *deliverWorker) Work(ctx context.Context, job *river.Job[deliverArgs]) e
 		return nil
 	}
 	msg := mailer.Message{To: e.ToAddresses, Cc: e.CcAddresses, Subject: e.Subject, Text: e.BodyText}
-	// TODO(document module): resolve e.AttachmentDocumentIds into PDF attachments.
+	if len(e.AttachmentDocumentIds) > 0 {
+		if w.svc.attachments == nil {
+			return errors.New("notification: email has attachments but no attachment source is configured")
+		}
+		if msg.Attachments, err = w.svc.attachments.Attachments(ctx, e.AttachmentDocumentIds); err != nil {
+			return fmt.Errorf("notification: resolve attachments: %w", err)
+		}
+	}
 	if err := w.svc.mailer.Send(ctx, msg); err != nil {
 		status := "queued"
 		if job.Attempt >= job.MaxAttempts {

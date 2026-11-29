@@ -161,9 +161,27 @@ func (s *Service) permissions(l loaded) SubPermissions {
 		CanEdit:                editable,
 		CanUploadPaper:         editable,
 		CanUploadSupplementary: editable && l.conf.AllowSupplementary,
-		CanUploadCameraReady:   l.v.isAuthor && l.sub.Status == statusAccepted && l.conf.CameraReadyOpen(now),
-		CanWithdraw:            l.v.isAuthor && l.sub.Status == statusSubmitted,
+		CanUploadCameraReady:   l.v.isAuthor && notifiedAccepted(l.sub) && l.conf.CameraReadyOpen(now),
+		CanWithdraw:            l.v.isAuthor && withdrawable(l.sub),
 	}
+}
+
+// withdrawable: authors may withdraw until a decision was notified. A decision recorded but not yet
+// notified does not block withdrawal, so refusing cannot reveal it.
+func withdrawable(sub db.Submission) bool {
+	return sub.Status != statusWithdrawn && !sub.NotifiedStatus.Valid
+}
+
+// isChairOf reports whether the caller chairs the conference slug (false when it is hidden from them).
+func (s *Service) isChairOf(ctx context.Context, slug string) (bool, error) {
+	roles, err := s.roles.Resolve(ctx, slug)
+	if errors.Is(err, httpx.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return roles.IsChair, nil
 }
 
 // ---------- settings ----------
@@ -491,13 +509,18 @@ func (s *Service) detail(ctx context.Context, l loaded) (SubDetail, error) {
 		Id: sub.ID, ConferenceId: c.ID, ConferenceSlug: c.Slug, ConferenceAcronym: c.Acronym, ConferenceName: c.Name,
 		Timezone: c.Timezone, SubmissionDeadline: c.SubmissionDeadline, CameraReadyDeadline: c.CameraReadyDeadline,
 		Number: int(sub.Number), Title: sub.Title, Abstract: sub.Abstract, Keywords: nonNil(sub.Keywords),
-		Topics: []SubNamed{}, Authors: make([]SubAuthor, 0, len(authors)), Status: SubStatus(sub.Status),
+		Topics: []SubNamed{}, Authors: make([]SubAuthor, 0, len(authors)),
 		Files: make([]SubFile, 0, len(files)), Permissions: s.permissions(l), ViewerIsChair: l.v.isChair, ViewerIsAuthor: l.v.isAuthor,
 		MaxUploadMb: c.MaxUploadMB, AllowSupplementary: c.AllowSupplementary, BlindReview: SubDetailBlindReview(c.BlindReview),
 		CreatedAt: sub.CreatedAt, UpdatedAt: sub.UpdatedAt,
 	}
-	if sub.Status == statusAccepted || sub.Status == "rejected" {
-		out.DecisionNote = sub.DecisionNote
+	// Authors see the decision only once notified (and the notified one if it changed since).
+	status, note := shown(sub, l.v.isChair)
+	out.Status, out.DecisionNote = SubStatus(status), note
+	presented := sub.Presented && (l.v.isChair || notifiedAccepted(sub))
+	out.Presented = &presented
+	if l.v.isChair || sub.NotifiedStatus.Valid {
+		out.DecisionNotifiedAt = sub.DecisionNotifiedAt
 	}
 	if sub.TrackID.Valid {
 		for _, t := range c.Tracks {
@@ -549,7 +572,7 @@ func (s *Service) ListMine(ctx context.Context) ([]SubSummary, error) {
 	if err != nil {
 		return nil, err
 	}
-	return s.summaries(ctx, subs, nil)
+	return s.summaries(ctx, subs, nil, false)
 }
 
 func (s *Service) ChairList(ctx context.Context, slug string, status *SubStatus) ([]SubSummary, error) {
@@ -571,10 +594,12 @@ func (s *Service) ChairList(ctx context.Context, slug string, status *SubStatus)
 	if err != nil {
 		return nil, err
 	}
-	return s.summaries(ctx, subs, map[uuid.UUID]confinfo.Conference{c.ID: c})
+	return s.summaries(ctx, subs, map[uuid.UUID]confinfo.Conference{c.ID: c}, true)
 }
 
-func (s *Service) summaries(ctx context.Context, subs []db.Submission, confs map[uuid.UUID]confinfo.Conference) ([]SubSummary, error) {
+// summaries converts subs; with chair the caller chairs every conference involved, otherwise the
+// chair role is resolved per conference and authors see the notified decision only.
+func (s *Service) summaries(ctx context.Context, subs []db.Submission, confs map[uuid.UUID]confinfo.Conference, chair bool) ([]SubSummary, error) {
 	out := make([]SubSummary, 0, len(subs))
 	if len(subs) == 0 {
 		return out, nil
@@ -602,6 +627,7 @@ func (s *Service) summaries(ctx context.Context, subs []db.Submission, confs map
 	for _, id := range withPaper {
 		hasPaper[id] = true
 	}
+	chairOf := map[uuid.UUID]bool{}
 	for _, sub := range subs {
 		c, ok := confs[sub.ConferenceID]
 		if !ok {
@@ -610,9 +636,19 @@ func (s *Service) summaries(ctx context.Context, subs []db.Submission, confs map
 			}
 			confs[sub.ConferenceID] = c
 		}
+		isChair, ok := chairOf[c.ID]
+		if !ok {
+			if isChair = chair; !isChair {
+				if isChair, err = s.isChairOf(ctx, c.Slug); err != nil {
+					return nil, err
+				}
+			}
+			chairOf[c.ID] = isChair
+		}
+		status, _ := shown(sub, isChair)
 		sum := SubSummary{
 			Id: sub.ID, ConferenceSlug: c.Slug, ConferenceAcronym: c.Acronym, Number: int(sub.Number), Title: sub.Title,
-			AuthorNames: strings.Join(names[sub.ID], ", "), Status: SubStatus(sub.Status), HasPaper: hasPaper[sub.ID],
+			AuthorNames: strings.Join(names[sub.ID], ", "), Status: SubStatus(status), HasPaper: hasPaper[sub.ID],
 			CreatedAt: sub.CreatedAt, UpdatedAt: sub.UpdatedAt,
 		}
 		if sub.TrackID.Valid {
@@ -699,7 +735,7 @@ func (s *Service) Withdraw(ctx context.Context, id uuid.UUID) (SubDetail, error)
 	if err := l.requireAuthor(); err != nil {
 		return SubDetail{}, err
 	}
-	if l.sub.Status != statusSubmitted {
+	if !withdrawable(l.sub) {
 		return SubDetail{}, errNotWithdrawable
 	}
 	chairs, err := s.confs.ChairEmails(ctx, l.conf.ID)

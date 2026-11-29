@@ -171,7 +171,7 @@ func (s *Service) checkUpload(l loaded, kind string) error {
 			return errNoSupplementary
 		}
 	case kindCameraReady:
-		if l.sub.Status != statusAccepted {
+		if !notifiedAccepted(l.sub) { // the authors must have been told (no hint before notification)
 			return errNotAccepted
 		}
 		if !l.conf.CameraReadyOpen(s.now()) {
