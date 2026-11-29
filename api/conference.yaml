@@ -1,0 +1,741 @@
+openapi: 3.0.3
+info:
+  title: LibreChair Conference API
+  version: 0.1.0
+  description: |
+    Conference requests and approval, series and editions, chair settings, tracks, topics,
+    program committee members, invitations and cloning.
+    Authorization: "chair" endpoints require a chair role on the conference (site admins also pass).
+tags:
+  - name: conferences
+  - name: requests
+  - name: admin
+  - name: chair
+  - name: invitations
+paths:
+  # ---------- public / any user ----------
+  /api/conferences:
+    get:
+      operationId: listPublicConferences
+      tags: [conferences]
+      summary: Public conferences (not draft, not archived), newest first.
+      responses:
+        '200':
+          description: Conferences
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConfSummary' }
+  /api/conferences/{slug}:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: getConference
+      tags: [conferences]
+      summary: Public CFP page data. Draft conferences are visible only to their chairs/PC and site admins.
+      responses:
+        '200':
+          description: Conference
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfPublic' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/me/conferences:
+    get:
+      operationId: listMyConferences
+      tags: [conferences]
+      summary: Conferences where the signed-in user is chair or PC member.
+      responses:
+        '200':
+          description: Memberships
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConfMembership' }
+        '401': { $ref: '#/components/responses/Error' }
+
+  # ---------- conference requests ----------
+  /api/conference-requests:
+    post:
+      operationId: createConferenceRequest
+      tags: [requests]
+      summary: An organising committee applies to host a conference. Site admins are notified by email.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfRequestInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfRequest' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/conference-requests/mine:
+    get:
+      operationId: listMyConferenceRequests
+      tags: [requests]
+      responses:
+        '200':
+          description: My requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConfRequest' }
+
+  # ---------- site admin ----------
+  /api/admin/conference-requests:
+    get:
+      operationId: adminListConferenceRequests
+      tags: [admin]
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [pending, approved, rejected] }
+      responses:
+        '200':
+          description: Requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConfRequest' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/admin/conference-requests/{requestId}:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    get:
+      operationId: adminGetConferenceRequest
+      tags: [admin]
+      responses:
+        '200':
+          description: Request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfRequest' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/admin/conference-requests/{requestId}/approve:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    post:
+      operationId: adminApproveConferenceRequest
+      tags: [admin]
+      summary: Creates the conference (status draft), makes the requester its chair and emails them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfApproveInput' }
+      responses:
+        '200':
+          description: Created conference
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfSummary' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/admin/conference-requests/{requestId}/reject:
+    parameters: [{ $ref: '#/components/parameters/RequestId' }]
+    post:
+      operationId: adminRejectConferenceRequest
+      tags: [admin]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [note]
+              properties:
+                note: { type: string, description: Reason, emailed to the requester }
+      responses:
+        '204': { description: Rejected }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/admin/series:
+    get:
+      operationId: adminListSeries
+      tags: [admin]
+      responses:
+        '200':
+          description: Series
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ConfSeries' }
+
+  # ---------- chair ----------
+  /api/conferences/{slug}/settings:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: getConferenceSettings
+      tags: [chair]
+      responses:
+        '200':
+          description: Full settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfSettings' }
+        '403': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: updateConferenceSettings
+      tags: [chair]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfSettingsInput' }
+      responses:
+        '200':
+          description: Updated settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfSettings' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/tracks:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: createTrack
+      tags: [chair]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfTrackInput' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfTrack' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/tracks/{trackId}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { name: trackId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateTrack
+      tags: [chair]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfTrackInput' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfTrack' }
+    delete:
+      operationId: deleteTrack
+      tags: [chair]
+      responses:
+        '204': { description: Deleted (submissions keep existing, without a track) }
+  /api/conferences/{slug}/topics:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: createTopic
+      tags: [chair]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfTopic' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/topics/{topicId}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { name: topicId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: deleteTopic
+      tags: [chair]
+      responses:
+        '204': { description: Deleted }
+  /api/conferences/{slug}/members:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: listMembers
+      tags: [chair]
+      summary: Program committee (chairs and PC members) plus invitations.
+      responses:
+        '200':
+          description: Committee
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfCommittee' }
+  /api/conferences/{slug}/members/{userId}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { name: userId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: updateMember
+      tags: [chair]
+      summary: Set roles, review limit and expertise topics. The last chair cannot lose the chair role.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfMemberInput' }
+      responses:
+        '200':
+          description: Updated member
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfMember' }
+        '409': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: removeMember
+      tags: [chair]
+      responses:
+        '204': { description: Removed from the committee }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/invitations:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: createInvitations
+      tags: [chair]
+      summary: Invite people by email. Existing members and pending invitees are skipped.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfInviteInput' }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invited, skipped]
+                properties:
+                  invited:
+                    type: array
+                    items: { $ref: '#/components/schemas/ConfInvitation' }
+                  skipped:
+                    type: array
+                    items:
+                      type: object
+                      required: [email, reason]
+                      properties:
+                        email: { type: string }
+                        reason: { type: string }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/invitations/{invitationId}/resend:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/InvitationId' }
+    post:
+      operationId: resendInvitation
+      tags: [chair]
+      responses:
+        '204': { description: Re-sent (new link; the old one stops working) }
+  /api/conferences/{slug}/invitations/{invitationId}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/InvitationId' }
+    delete:
+      operationId: revokeInvitation
+      tags: [chair]
+      responses:
+        '204': { description: Revoked }
+  /api/conferences/{slug}/clone:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: cloneConference
+      tags: [chair]
+      summary: |
+        Create the next edition from this one (e.g. May from April). Copies settings, tracks, topics and
+        (optionally) committee and email/document templates. Dates are shifted by the difference between
+        the new and old start dates. The new conference is a draft in the same series; the caller is chair.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ConfCloneInput' }
+      responses:
+        '201':
+          description: New conference
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfSummary' }
+        '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+
+  # ---------- invitations (invitee side) ----------
+  /api/invitations/{token}:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    get:
+      operationId: getInvitation
+      tags: [invitations]
+      responses:
+        '200':
+          description: Invitation details
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfInvitationPublic' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/invitations/{token}/accept:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    post:
+      operationId: acceptInvitation
+      tags: [invitations]
+      summary: Signed-in user joins the committee with the invited role.
+      responses:
+        '200':
+          description: Joined
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ConfSummary' }
+        '401': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/invitations/{token}/decline:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    post:
+      operationId: declineInvitation
+      tags: [invitations]
+      responses:
+        '204': { description: Declined; chairs are notified }
+
+components:
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string }
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Token:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+
+    ConfStatus:
+      type: string
+      enum: [draft, open, review, decisions, camera_ready, finished, archived]
+    ConfRole:
+      type: string
+      enum: [chair, pc]
+
+    ConfSummary:
+      type: object
+      required: [id, slug, name, acronym, status, location, timezone, isSubmissionOpen]
+      properties:
+        id: { type: string, format: uuid }
+        timezone: { type: string, description: IANA zone for displaying deadlines }
+        slug: { type: string }
+        name: { type: string }
+        acronym: { type: string }
+        status: { $ref: '#/components/schemas/ConfStatus' }
+        location: { type: string }
+        startDate: { type: string, format: date, nullable: true }
+        endDate: { type: string, format: date, nullable: true }
+        submissionDeadline: { type: string, format: date-time, nullable: true }
+        seriesName: { type: string, nullable: true }
+        isSubmissionOpen: { type: boolean }
+
+    ConfMembership:
+      type: object
+      required: [conference, roles]
+      properties:
+        conference: { $ref: '#/components/schemas/ConfSummary' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/ConfRole' }
+
+    ConfTrack:
+      type: object
+      required: [id, name, description, position]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        description: { type: string }
+        position: { type: integer }
+    ConfTrackInput:
+      type: object
+      required: [name, description, position]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        position: { type: integer }
+    ConfTopic:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    ConfPublic:
+      type: object
+      required: [summary, description, website, contactEmail, organizerInstitution, blindReview, tracks, topics, myRoles]
+      properties:
+        summary: { $ref: '#/components/schemas/ConfSummary' }
+        description: { type: string, description: Call for papers text (plain text / light markdown) }
+        website: { type: string }
+        contactEmail: { type: string }
+        organizerInstitution: { type: string }
+        notificationDate: { type: string, format: date, nullable: true }
+        cameraReadyDeadline: { type: string, format: date-time, nullable: true }
+        blindReview: { type: string, enum: [single, double] }
+        tracks:
+          type: array
+          items: { $ref: '#/components/schemas/ConfTrack' }
+        topics:
+          type: array
+          items: { $ref: '#/components/schemas/ConfTopic' }
+        myRoles:
+          type: array
+          description: Roles of the signed-in user (empty when anonymous)
+          items: { $ref: '#/components/schemas/ConfRole' }
+
+    ConfSettingsInput:
+      type: object
+      required:
+        - name
+        - acronym
+        - description
+        - website
+        - location
+        - contactEmail
+        - organizerInstitution
+        - timezone
+        - status
+        - blindReview
+        - reviewersPerPaper
+        - maxUploadMb
+        - allowSupplementary
+        - authorsSeeReviews
+        - pcSeeOtherReviews
+        - biddingOpen
+        - reminderDaysBefore
+        - certificateRecipients
+        - aiEnabled
+        - aiInstructions
+      properties:
+        name: { type: string }
+        acronym: { type: string }
+        description: { type: string }
+        website: { type: string }
+        location: { type: string }
+        contactEmail: { type: string }
+        organizerInstitution: { type: string }
+        startDate: { type: string, format: date, nullable: true }
+        endDate: { type: string, format: date, nullable: true }
+        submissionDeadline: { type: string, format: date-time, nullable: true }
+        reviewDeadline: { type: string, format: date-time, nullable: true }
+        notificationDate: { type: string, format: date, nullable: true }
+        cameraReadyDeadline: { type: string, format: date-time, nullable: true }
+        timezone: { type: string, description: IANA zone used to display deadlines, e.g. Europe/Istanbul }
+        status: { $ref: '#/components/schemas/ConfStatus' }
+        blindReview: { type: string, enum: [single, double] }
+        reviewersPerPaper: { type: integer, minimum: 1, maximum: 10 }
+        maxUploadMb: { type: integer, minimum: 1, maximum: 100 }
+        allowSupplementary: { type: boolean }
+        authorsSeeReviews: { type: boolean }
+        pcSeeOtherReviews: { type: boolean }
+        biddingOpen: { type: boolean }
+        reminderDaysBefore: { type: integer, minimum: 0, maximum: 30 }
+        certificateRecipients: { type: string, enum: [presenters, all] }
+        aiEnabled: { type: boolean }
+        aiInstructions: { type: string }
+    ConfSettings:
+      allOf:
+        - $ref: '#/components/schemas/ConfSettingsInput'
+        - type: object
+          required: [id, slug, aiAvailable, tracks, topics, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            slug: { type: string }
+            seriesId: { type: string, format: uuid, nullable: true }
+            seriesName: { type: string, nullable: true }
+            aiAvailable: { type: boolean, description: False when the server has no AI API key configured }
+            tracks:
+              type: array
+              items: { $ref: '#/components/schemas/ConfTrack' }
+            topics:
+              type: array
+              items: { $ref: '#/components/schemas/ConfTopic' }
+            createdAt: { type: string, format: date-time }
+
+    ConfRequestInput:
+      type: object
+      required: [name, acronym, seriesName, organizerInstitution, website, location, startDate, endDate, description, committee]
+      properties:
+        name: { type: string }
+        acronym: { type: string }
+        seriesName: { type: string, description: Recurring conference name; empty if one-off }
+        organizerInstitution: { type: string }
+        website: { type: string }
+        location: { type: string }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        expectedSubmissions: { type: integer, nullable: true }
+        description: { type: string }
+        committee: { type: string }
+    ConfRequest:
+      allOf:
+        - $ref: '#/components/schemas/ConfRequestInput'
+        - type: object
+          required: [id, status, adminNote, requestedBy, createdAt]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [pending, approved, rejected] }
+            adminNote: { type: string }
+            requestedBy: { $ref: '#/components/schemas/ConfPerson' }
+            createdAt: { type: string, format: date-time }
+            reviewedAt: { type: string, format: date-time, nullable: true }
+            conferenceSlug: { type: string, nullable: true }
+    ConfApproveInput:
+      type: object
+      required: [slug, note]
+      properties:
+        slug: { type: string, description: 'URL name, lowercase letters, digits and dashes, e.g. icai-2027-apr' }
+        seriesId: { type: string, format: uuid, nullable: true, description: Existing series to attach to }
+        newSeriesName: { type: string, nullable: true, description: Create a new series with this name (ignored if seriesId set) }
+        note: { type: string, description: Optional message to the requester }
+    ConfSeries:
+      type: object
+      required: [id, name, slug, editionCount]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        slug: { type: string }
+        editionCount: { type: integer }
+
+    ConfPerson:
+      type: object
+      required: [id, email, firstName, lastName, title, affiliation]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        firstName: { type: string }
+        lastName: { type: string }
+        title: { type: string }
+        affiliation: { type: string }
+    ConfMember:
+      type: object
+      required: [user, roles, topicIds, addedAt]
+      properties:
+        user: { $ref: '#/components/schemas/ConfPerson' }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/ConfRole' }
+        maxReviews: { type: integer, nullable: true }
+        topicIds:
+          type: array
+          items: { type: string, format: uuid }
+        addedAt: { type: string, format: date-time }
+    ConfMemberInput:
+      type: object
+      required: [roles, topicIds]
+      properties:
+        roles:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/ConfRole' }
+        maxReviews: { type: integer, nullable: true }
+        topicIds:
+          type: array
+          items: { type: string, format: uuid }
+    ConfInvitation:
+      type: object
+      required: [id, email, name, role, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string }
+        name: { type: string }
+        role: { $ref: '#/components/schemas/ConfRole' }
+        status: { type: string, enum: [pending, accepted, declined, revoked] }
+        createdAt: { type: string, format: date-time }
+        respondedAt: { type: string, format: date-time, nullable: true }
+    ConfCommittee:
+      type: object
+      required: [members, invitations]
+      properties:
+        members:
+          type: array
+          items: { $ref: '#/components/schemas/ConfMember' }
+        invitations:
+          type: array
+          items: { $ref: '#/components/schemas/ConfInvitation' }
+    ConfInviteInput:
+      type: object
+      required: [invitees, role, message]
+      properties:
+        invitees:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [email, name]
+            properties:
+              email: { type: string }
+              name: { type: string }
+        role: { $ref: '#/components/schemas/ConfRole' }
+        message: { type: string, description: Personal note added to the invitation email }
+    ConfInvitationPublic:
+      type: object
+      required: [conference, role, email, name, invitedBy, status]
+      properties:
+        conference: { $ref: '#/components/schemas/ConfSummary' }
+        role: { $ref: '#/components/schemas/ConfRole' }
+        email: { type: string }
+        name: { type: string }
+        invitedBy: { type: string }
+        message: { type: string }
+        status: { type: string, enum: [pending, accepted, declined, revoked] }
+    ConfCloneInput:
+      type: object
+      required: [name, acronym, slug, startDate, endDate, copyCommittee, copyTemplates]
+      properties:
+        name: { type: string }
+        acronym: { type: string }
+        slug: { type: string }
+        startDate: { type: string, format: date }
+        endDate: { type: string, format: date }
+        copyCommittee: { type: boolean, description: 'Copy PC members (chairs are always copied)' }
+        copyTemplates: { type: boolean, description: Copy email and document templates }
