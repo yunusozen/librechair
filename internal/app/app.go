@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/librechair/librechair/internal/modules/ai"
 	"github.com/librechair/librechair/internal/modules/conference"
 	"github.com/librechair/librechair/internal/modules/identity"
 	"github.com/librechair/librechair/internal/modules/notification"
@@ -35,6 +36,7 @@ type App struct {
 	Notify     *notification.Module
 	Submission *submission.Module
 	Review     *review.Module
+	AI         *ai.Module
 	Storage    storage.Storage
 }
 
@@ -51,6 +53,9 @@ func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
 	a.Conference = conference.NewModule(conference.NewService(pool, bus, a.Identity.Service, cfg))
 	a.Submission = submission.NewModule(submission.NewService(pool, bus, a.Conference.Service, a.Conference.Resolver(), a.Identity.Service, store))
 	a.Review = review.NewModule(review.NewService(pool, bus, a.Conference.Service, a.Submission.Service, a.Conference.Resolver(), a.Identity.Service), q, bus)
+	analyzer, aiOpts := ai.AnalyzerFromConfig(cfg)
+	a.AI = ai.NewModule(ai.NewService(pool, q, a.Conference.Service, a.Submission.Service, a.Conference.Resolver(), analyzer, aiOpts), q, bus)
+	a.Review.Service.SetAIReader(a.AI.Service)
 	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
 
 	if err := q.Build(pool, work, slog.Default()); err != nil {
@@ -78,6 +83,7 @@ func (a *App) Router(spa fs.FS) http.Handler {
 		a.Conference.Routes(api)
 		a.Submission.Routes(api)
 		a.Review.Routes(api)
+		a.AI.Routes(api)
 		api.HandleFunc("/api/*", func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	})
 

@@ -102,6 +102,11 @@ const manageChildren = [
   }),
   createRoute({
     getParentRoute: () => manageRoute,
+    path: "ai",
+    component: lazyRouteComponent(() => import("@/features/chair/AiAssistantPage"), "AiAssistantPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
     path: "clone",
     component: lazyRouteComponent(() => import("@/features/chair/ClonePage"), "ClonePage"),
   }),

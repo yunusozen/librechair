@@ -309,6 +309,11 @@ func (s *Service) Workspace(ctx context.Context, id uuid.UUID) (RevWorkspace, er
 			out.Files = append(out.Files, RevFile{Id: f.ID, Kind: RevFileKind(f.Kind), Version: f.Version, SizeBytes: f.SizeBytes, UploadedAt: f.UploadedAt})
 		}
 	}
+	if m.a.Status != stDeclined {
+		if out.AiAnalysis, err = s.aiAssist(ctx, m.conf, m.sub.ID); err != nil {
+			return RevWorkspace{}, err
+		}
+	}
 	submitted := mine != nil && mine.Status == reviewSubmitted && m.a.Status != stDeclined
 	out.CanDiscuss = submitted
 	if submitted && m.conf.PCSeeOtherReviews {
@@ -320,6 +325,35 @@ func (s *Service) Workspace(ctx context.Context, id uuid.UUID) (RevWorkspace, er
 			}
 			out.OtherReviews = append(out.OtherReviews, RevOtherReview{ReviewerLabel: labels[a.ReviewerID], Review: toReview(*d.review(a))})
 		}
+	}
+	return out, nil
+}
+
+// aiAssist is the reviewer's view of the AI analysis: summary, key points and draft, never the
+// chair-only warnings. Nil when the conference does not use AI or there is no analysis.
+func (s *Service) aiAssist(ctx context.Context, c confinfo.Conference, subID uuid.UUID) (*RevAiAssist, error) {
+	if s.ai == nil || !c.AIEnabled {
+		return nil, nil
+	}
+	a, err := s.ai.ForSubmission(ctx, subID)
+	if err != nil || a == nil {
+		return nil, err
+	}
+	out := &RevAiAssist{Status: RevAiAssistStatus(a.Status), KeyPoints: []string{}}
+	if a.Model != "" {
+		out.Model = &a.Model
+	}
+	if a.Status == "done" {
+		out.GeneratedAt = a.CompletedAt
+		r := a.Result
+		out.Summary = &r.Summary
+		if r.KeyPoints != nil {
+			out.KeyPoints = r.KeyPoints
+		}
+		d := r.Draft
+		out.Draft = &RevAiDraft{Summary: d.Summary, Strengths: d.Strengths, Weaknesses: d.Weaknesses, CommentsToAuthors: d.CommentsToAuthors,
+			ConfidentialComments: d.ConfidentialComments, OverallScore: d.OverallScore, Confidence: d.Confidence, Originality: d.Originality,
+			TechnicalQuality: d.TechnicalQuality, Clarity: d.Clarity, Relevance: d.Relevance}
 	}
 	return out, nil
 }

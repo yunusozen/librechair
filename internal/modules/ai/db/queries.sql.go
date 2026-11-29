@@ -7,15 +7,197 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 )
 
-const placeholder = `-- name: Placeholder :one
-SELECT 1
+const getAnalysis = `-- name: GetAnalysis :one
+SELECT submission_id, source_file_id, status, model, result, error, input_tokens, output_tokens, created_at, completed_at FROM ai_analyses WHERE submission_id = $1
 `
 
-func (q *Queries) Placeholder(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholder)
-	var column_1 int32
-	err := row.Scan(&column_1)
-	return column_1, err
+func (q *Queries) GetAnalysis(ctx context.Context, submissionID uuid.UUID) (AiAnalysis, error) {
+	row := q.db.QueryRow(ctx, getAnalysis, submissionID)
+	var i AiAnalysis
+	err := row.Scan(
+		&i.SubmissionID,
+		&i.SourceFileID,
+		&i.Status,
+		&i.Model,
+		&i.Result,
+		&i.Error,
+		&i.InputTokens,
+		&i.OutputTokens,
+		&i.CreatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
+const listAnalyses = `-- name: ListAnalyses :many
+SELECT submission_id, source_file_id, status, model, result, error, input_tokens, output_tokens, created_at, completed_at FROM ai_analyses WHERE submission_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListAnalyses(ctx context.Context, ids []uuid.UUID) ([]AiAnalysis, error) {
+	rows, err := q.db.Query(ctx, listAnalyses, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiAnalysis{}
+	for rows.Next() {
+		var i AiAnalysis
+		if err := rows.Scan(
+			&i.SubmissionID,
+			&i.SourceFileID,
+			&i.Status,
+			&i.Model,
+			&i.Result,
+			&i.Error,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CreatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const markDone = `-- name: MarkDone :execrows
+UPDATE ai_analyses
+SET status = 'done', model = $3, result = $4, error = '',
+    input_tokens = input_tokens + $5::int, output_tokens = output_tokens + $6::int,
+    completed_at = now()
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkDoneParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+	Model        string
+	Result       []byte
+	InputTokens  int32
+	OutputTokens int32
+}
+
+func (q *Queries) MarkDone(ctx context.Context, arg MarkDoneParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markDone,
+		arg.SubmissionID,
+		arg.SourceFileID,
+		arg.Model,
+		arg.Result,
+		arg.InputTokens,
+		arg.OutputTokens,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markFinished = `-- name: MarkFinished :execrows
+UPDATE ai_analyses
+SET status = $4::text, error = $5::text, model = $3,
+    input_tokens = input_tokens + $6::int, output_tokens = output_tokens + $7::int,
+    completed_at = now()
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkFinishedParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+	Model        string
+	Status       string
+	Error        string
+	InputTokens  int32
+	OutputTokens int32
+}
+
+// Ends an analysis without a result (failed or skipped).
+func (q *Queries) MarkFinished(ctx context.Context, arg MarkFinishedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markFinished,
+		arg.SubmissionID,
+		arg.SourceFileID,
+		arg.Model,
+		arg.Status,
+		arg.Error,
+		arg.InputTokens,
+		arg.OutputTokens,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markRetrying = `-- name: MarkRetrying :execrows
+UPDATE ai_analyses
+SET status = 'pending', error = $3,
+    input_tokens = input_tokens + $4::int, output_tokens = output_tokens + $5::int
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkRetryingParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+	Error        string
+	InputTokens  int32
+	OutputTokens int32
+}
+
+func (q *Queries) MarkRetrying(ctx context.Context, arg MarkRetryingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRetrying,
+		arg.SubmissionID,
+		arg.SourceFileID,
+		arg.Error,
+		arg.InputTokens,
+		arg.OutputTokens,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markRunning = `-- name: MarkRunning :execrows
+UPDATE ai_analyses SET status = 'running'
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkRunningParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+}
+
+func (q *Queries) MarkRunning(ctx context.Context, arg MarkRunningParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markRunning, arg.SubmissionID, arg.SourceFileID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const queueAnalysis = `-- name: QueueAnalysis :exec
+INSERT INTO ai_analyses (submission_id, source_file_id, status)
+VALUES ($1, $2, 'pending')
+ON CONFLICT (submission_id) DO UPDATE
+SET source_file_id = EXCLUDED.source_file_id, status = 'pending', model = '', result = '{}', error = '',
+    created_at = now(), completed_at = NULL
+`
+
+type QueueAnalysisParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+}
+
+// A fresh analysis of file: the previous result and error are cleared. Token counters are kept so that
+// they add up everything spent on the submission.
+func (q *Queries) QueueAnalysis(ctx context.Context, arg QueueAnalysisParams) error {
+	_, err := q.db.Exec(ctx, queueAnalysis, arg.SubmissionID, arg.SourceFileID)
+	return err
 }

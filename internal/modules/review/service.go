@@ -18,6 +18,7 @@ import (
 
 	"github.com/librechair/librechair/internal/modules/identity"
 	"github.com/librechair/librechair/internal/modules/review/db"
+	"github.com/librechair/librechair/internal/platform/aiinfo"
 	"github.com/librechair/librechair/internal/platform/auth"
 	"github.com/librechair/librechair/internal/platform/authz"
 	"github.com/librechair/librechair/internal/platform/confinfo"
@@ -73,12 +74,16 @@ type Service struct {
 	subs   subinfo.Directory
 	roles  authz.Resolver
 	people People
+	ai     aiinfo.Reader // optional (nil: no AI module wired)
 	now    func() time.Time
 }
 
 func NewService(pool *pgxpool.Pool, bus *events.Bus, confs confinfo.Directory, subs subinfo.Directory, roles authz.Resolver, people People) *Service {
 	return &Service{pool: pool, q: db.New(pool), bus: bus, confs: confs, subs: subs, roles: roles, people: people, now: time.Now}
 }
+
+// SetAIReader lets the workspace show AI analyses (summary and draft review).
+func (s *Service) SetAIReader(r aiinfo.Reader) { s.ai = r }
 
 // SetClock overrides the time source (tests).
 func (s *Service) SetClock(now func() time.Time) { s.now = now }
