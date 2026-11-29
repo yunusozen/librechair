@@ -34,14 +34,21 @@ type Config struct {
 	GotenbergURL string // PDF rendering service; empty -> use local Chrome
 	ChromePath   string
 
+	AIProvider      string // "anthropic" (default) | "fake" (canned output for development and tests)
 	AnthropicAPIKey string
 	AIModel         string
 	AIEffort        string
+	AIMaxPDFMB      int
 
 	RunWorkerInProcess bool // serve also processes background jobs (small installs, dev)
 }
 
 func (c Config) IsDev() bool { return c.Env != "production" }
+
+// AIAvailable reports whether AI reviewer assistance can run on this server.
+func (c Config) AIAvailable() bool {
+	return c.AIProvider == "fake" || (c.AIProvider == "anthropic" && c.AnthropicAPIKey != "")
+}
 
 // Load reads .env (if present) and the process environment.
 func Load() (Config, error) {
@@ -62,7 +69,9 @@ func Load() (Config, error) {
 		SMTPTLS:            get("SMTP_TLS", "starttls"),
 		GotenbergURL:       get("GOTENBERG_URL", ""),
 		ChromePath:         get("CHROME_PATH", ""),
+		AIProvider:         get("AI_PROVIDER", "anthropic"),
 		AnthropicAPIKey:    get("ANTHROPIC_API_KEY", ""),
+		AIMaxPDFMB:         getInt("AI_MAX_PDF_MB", 30),
 		AIModel:            get("AI_MODEL", "claude-opus-5-5"),
 		AIEffort:           get("AI_EFFORT", "high"),
 		RunWorkerInProcess: getBool("RUN_WORKER_IN_PROCESS", true),

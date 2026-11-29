@@ -583,6 +583,37 @@ components:
           items: { $ref: '#/components/schemas/RevOtherReview' }
         canDiscuss: { type: boolean }
         reviewerInstructions: { type: string, description: Optional guidance from the chairs (conference description excerpt or future setting) }
+        aiAnalysis:
+          allOf: [{ $ref: '#/components/schemas/RevAiAssist' }]
+          nullable: true
+          description: AI summary and draft review. Null when the conference does not use AI or no analysis exists.
+
+    RevAiAssist:
+      type: object
+      description: AI output shown to the reviewer. Never contains chair-only warnings.
+      required: [status, keyPoints]
+      properties:
+        status: { type: string, enum: [pending, running, done, failed, skipped] }
+        model: { type: string, nullable: true }
+        summary: { type: string, nullable: true }
+        keyPoints:
+          type: array
+          items: { type: string }
+        draft:
+          allOf: [{ $ref: '#/components/schemas/RevAiDraft' }]
+          nullable: true
+        generatedAt: { type: string, format: date-time, nullable: true }
+    RevAiDraft:
+      allOf:
+        - $ref: '#/components/schemas/RevScores'
+        - type: object
+          required: [summary, strengths, weaknesses, commentsToAuthors, confidentialComments]
+          properties:
+            summary: { type: string }
+            strengths: { type: string }
+            weaknesses: { type: string }
+            commentsToAuthors: { type: string }
+            confidentialComments: { type: string }
 
     RevComment:
       type: object

@@ -1420,6 +1420,78 @@ paths:
           description: Sent
         "409":
           $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/analyses:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: chairListAnalyses
+      tags:
+        - ai
+      summary: Analysis status of every active submission, plus token usage.
+      responses:
+        "200":
+          description: Analyses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiOverview"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/analyze-all:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: chairAnalyzeAll
+      tags:
+        - ai
+      summary: Queue analyses for active submissions that have none or whose analysis
+        failed.
+      responses:
+        "200":
+          description: Number queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - queued
+                properties:
+                  queued:
+                    type: integer
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/analyses/{submissionId}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - $ref: "#/components/parameters/SubmissionId"
+    get:
+      operationId: chairGetAnalysis
+      tags:
+        - ai
+      summary: Full analysis including chair-only warnings.
+      responses:
+        "200":
+          description: Analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AiAnalysis"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/analyses/{submissionId}/rerun:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - $ref: "#/components/parameters/SubmissionId"
+    post:
+      operationId: chairRerunAnalysis
+      tags:
+        - ai
+      summary: Queue a fresh analysis of the current paper version.
+      responses:
+        "202":
+          description: Queued
+        "409":
+          $ref: "#/components/responses/Error"
 components:
   schemas:
     ErrorResponse:
@@ -2935,6 +3007,66 @@ components:
           type: string
           description: Optional guidance from the chairs (conference description excerpt
             or future setting)
+        aiAnalysis:
+          allOf:
+            - $ref: "#/components/schemas/RevAiAssist"
+          nullable: true
+          description: AI summary and draft review. Null when the conference does not use
+            AI or no analysis exists.
+    RevAiAssist:
+      type: object
+      description: AI output shown to the reviewer. Never contains chair-only warnings.
+      required:
+        - status
+        - keyPoints
+      properties:
+        status:
+          type: string
+          enum:
+            - pending
+            - running
+            - done
+            - failed
+            - skipped
+        model:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        keyPoints:
+          type: array
+          items:
+            type: string
+        draft:
+          allOf:
+            - $ref: "#/components/schemas/RevAiDraft"
+          nullable: true
+        generatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    RevAiDraft:
+      allOf:
+        - $ref: "#/components/schemas/RevScores"
+        - type: object
+          required:
+            - summary
+            - strengths
+            - weaknesses
+            - commentsToAuthors
+            - confidentialComments
+          properties:
+            summary:
+              type: string
+            strengths:
+              type: string
+            weaknesses:
+              type: string
+            commentsToAuthors:
+              type: string
+            confidentialComments:
+              type: string
     RevComment:
       type: object
       required:
@@ -3341,6 +3473,196 @@ components:
             scoreSpread:
               type: number
               nullable: true
+    AiStatus:
+      type: string
+      enum:
+        - none
+        - pending
+        - running
+        - done
+        - failed
+        - skipped
+    AiDraft:
+      type: object
+      required:
+        - summary
+        - strengths
+        - weaknesses
+        - commentsToAuthors
+        - confidentialComments
+      properties:
+        summary:
+          type: string
+        strengths:
+          type: string
+        weaknesses:
+          type: string
+        commentsToAuthors:
+          type: string
+        confidentialComments:
+          type: string
+        overallScore:
+          type: integer
+          nullable: true
+          minimum: -3
+          maximum: 3
+        confidence:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+        originality:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+        technicalQuality:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+        clarity:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+        relevance:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 5
+    AiWarnings:
+      type: object
+      required:
+        - anonymity
+        - scope
+        - format
+      properties:
+        anonymity:
+          type: array
+          items:
+            type: string
+        scope:
+          type: array
+          items:
+            type: string
+        format:
+          type: array
+          items:
+            type: string
+    AiOverviewItem:
+      type: object
+      required:
+        - submissionId
+        - number
+        - title
+        - status
+        - warningCount
+        - inputTokens
+        - outputTokens
+      properties:
+        submissionId:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/AiStatus"
+        model:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        warningCount:
+          type: integer
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+    AiOverview:
+      type: object
+      required:
+        - available
+        - enabled
+        - model
+        - items
+        - totalInputTokens
+        - totalOutputTokens
+      properties:
+        available:
+          type: boolean
+          description: The server has an AI provider configured
+        enabled:
+          type: boolean
+          description: AI assistance is switched on for this conference
+        model:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AiOverviewItem"
+        totalInputTokens:
+          type: integer
+        totalOutputTokens:
+          type: integer
+    AiAnalysis:
+      type: object
+      required:
+        - submissionId
+        - number
+        - title
+        - status
+        - keyPoints
+        - warnings
+        - inputTokens
+        - outputTokens
+      properties:
+        submissionId:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/AiStatus"
+        model:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        keyPoints:
+          type: array
+          items:
+            type: string
+        draft:
+          allOf:
+            - $ref: "#/components/schemas/AiDraft"
+          nullable: true
+        warnings:
+          $ref: "#/components/schemas/AiWarnings"
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        paperVersion:
+          type: integer
+          nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
   responses:
     Error:
       description: Error

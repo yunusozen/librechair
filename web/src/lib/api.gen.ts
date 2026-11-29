@@ -1104,6 +1104,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conferences/{slug}/ai/analyses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Analysis status of every active submission, plus token usage. */
+        get: operations["chairListAnalyses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/analyze-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue analyses for active submissions that have none or whose analysis failed. */
+        post: operations["chairAnalyzeAll"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/analyses/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        /** Full analysis including chair-only warnings. */
+        get: operations["chairGetAnalysis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/analyses/{submissionId}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a fresh analysis of the current paper version. */
+        post: operations["chairRerunAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1679,6 +1757,26 @@ export interface components {
             canDiscuss: boolean;
             /** @description Optional guidance from the chairs (conference description excerpt or future setting) */
             reviewerInstructions?: string;
+            /** @description AI summary and draft review. Null when the conference does not use AI or no analysis exists. */
+            aiAnalysis?: components["schemas"]["RevAiAssist"] | null;
+        };
+        /** @description AI output shown to the reviewer. Never contains chair-only warnings. */
+        RevAiAssist: {
+            /** @enum {string} */
+            status: "pending" | "running" | "done" | "failed" | "skipped";
+            model?: string | null;
+            summary?: string | null;
+            keyPoints: string[];
+            draft?: components["schemas"]["RevAiDraft"] | null;
+            /** Format: date-time */
+            generatedAt?: string | null;
+        };
+        RevAiDraft: components["schemas"]["RevScores"] & {
+            summary: string;
+            strengths: string;
+            weaknesses: string;
+            commentsToAuthors: string;
+            confidentialComments: string;
         };
         RevComment: {
             /** Format: uuid */
@@ -1832,6 +1930,68 @@ export interface components {
                 weightedScore?: number | null;
                 scoreSpread?: number | null;
             };
+        };
+        /** @enum {string} */
+        AiStatus: "none" | "pending" | "running" | "done" | "failed" | "skipped";
+        AiDraft: {
+            summary: string;
+            strengths: string;
+            weaknesses: string;
+            commentsToAuthors: string;
+            confidentialComments: string;
+            overallScore?: number | null;
+            confidence?: number | null;
+            originality?: number | null;
+            technicalQuality?: number | null;
+            clarity?: number | null;
+            relevance?: number | null;
+        };
+        AiWarnings: {
+            anonymity: string[];
+            scope: string[];
+            format: string[];
+        };
+        AiOverviewItem: {
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            status: components["schemas"]["AiStatus"];
+            model?: string | null;
+            error?: string | null;
+            warningCount: number;
+            inputTokens: number;
+            outputTokens: number;
+            /** Format: date-time */
+            completedAt?: string | null;
+        };
+        AiOverview: {
+            /** @description The server has an AI provider configured */
+            available: boolean;
+            /** @description AI assistance is switched on for this conference */
+            enabled: boolean;
+            model: string;
+            items: components["schemas"]["AiOverviewItem"][];
+            totalInputTokens: number;
+            totalOutputTokens: number;
+        };
+        AiAnalysis: {
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            status: components["schemas"]["AiStatus"];
+            model?: string | null;
+            error?: string | null;
+            summary?: string | null;
+            keyPoints: string[];
+            draft?: components["schemas"]["AiDraft"] | null;
+            warnings: components["schemas"]["AiWarnings"];
+            inputTokens: number;
+            outputTokens: number;
+            paperVersion?: number | null;
+            /** Format: date-time */
+            completedAt?: string | null;
         };
     };
     responses: {
@@ -3489,6 +3649,100 @@ export interface operations {
         responses: {
             /** @description Sent */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    chairListAnalyses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Analyses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiOverview"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    chairAnalyzeAll: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Number queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        queued: number;
+                    };
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    chairGetAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Analysis */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiAnalysis"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    chairRerunAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

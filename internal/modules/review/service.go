@@ -621,7 +621,7 @@ func (s *Service) summaries(ctx context.Context, as []db.ReviewAssignment, only 
 func sortUrgent(out []RevAssignmentSummary) {
 	rank := func(a RevAssignmentSummary) int {
 		switch {
-		case a.Status == Declined:
+		case a.Status == RevAssignmentStatusDeclined:
 			return 2
 		case a.ReviewStatus == RevReviewStateSubmitted:
 			return 1
@@ -661,13 +661,13 @@ func (s *Service) Home(ctx context.Context, slug string) (RevHome, error) {
 		ReviewDeadline: c.ReviewDeadline, BlindReview: RevHomeBlindReview(c.BlindReview), BiddingOpen: c.BiddingOpen,
 		IsChair: ca.roles.IsChair, Assignments: mine}
 	for _, a := range mine {
-		if a.Status != Declined {
+		if a.Status != RevAssignmentStatusDeclined {
 			out.Stats.Assigned++
 		}
 		if a.ReviewStatus == RevReviewStateSubmitted {
 			out.Stats.Submitted++
 		}
-		if a.Status == Pending {
+		if a.Status == RevAssignmentStatusPending {
 			out.Stats.Pending++
 		}
 	}

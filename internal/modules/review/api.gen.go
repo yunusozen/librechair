@@ -14,6 +14,33 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for RevAiAssistStatus.
+const (
+	RevAiAssistStatusDone    RevAiAssistStatus = "done"
+	RevAiAssistStatusFailed  RevAiAssistStatus = "failed"
+	RevAiAssistStatusPending RevAiAssistStatus = "pending"
+	RevAiAssistStatusRunning RevAiAssistStatus = "running"
+	RevAiAssistStatusSkipped RevAiAssistStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the RevAiAssistStatus enum.
+func (e RevAiAssistStatus) Valid() bool {
+	switch e {
+	case RevAiAssistStatusDone:
+		return true
+	case RevAiAssistStatusFailed:
+		return true
+	case RevAiAssistStatusPending:
+		return true
+	case RevAiAssistStatusRunning:
+		return true
+	case RevAiAssistStatusSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RevAssignmentDataConflictsSource.
 const (
 	Author   RevAssignmentDataConflictsSource = "author"
@@ -40,22 +67,22 @@ func (e RevAssignmentDataConflictsSource) Valid() bool {
 
 // Defines values for RevAssignmentStatus.
 const (
-	Accepted  RevAssignmentStatus = "accepted"
-	Completed RevAssignmentStatus = "completed"
-	Declined  RevAssignmentStatus = "declined"
-	Pending   RevAssignmentStatus = "pending"
+	RevAssignmentStatusAccepted  RevAssignmentStatus = "accepted"
+	RevAssignmentStatusCompleted RevAssignmentStatus = "completed"
+	RevAssignmentStatusDeclined  RevAssignmentStatus = "declined"
+	RevAssignmentStatusPending   RevAssignmentStatus = "pending"
 )
 
 // Valid indicates whether the value is a known member of the RevAssignmentStatus enum.
 func (e RevAssignmentStatus) Valid() bool {
 	switch e {
-	case Accepted:
+	case RevAssignmentStatusAccepted:
 		return true
-	case Completed:
+	case RevAssignmentStatusCompleted:
 		return true
-	case Declined:
+	case RevAssignmentStatusDeclined:
 		return true
-	case Pending:
+	case RevAssignmentStatusPending:
 		return true
 	default:
 		return false
@@ -189,6 +216,34 @@ type ErrorResponse struct {
 		Fields  *map[string]string `json:"fields,omitempty"`
 		Message string             `json:"message"`
 	} `json:"error"`
+}
+
+// RevAiAssist AI output shown to the reviewer. Never contains chair-only warnings.
+type RevAiAssist struct {
+	Draft       *RevAiDraft       `json:"draft"`
+	GeneratedAt *time.Time        `json:"generatedAt"`
+	KeyPoints   []string          `json:"keyPoints"`
+	Model       *string           `json:"model"`
+	Status      RevAiAssistStatus `json:"status"`
+	Summary     *string           `json:"summary"`
+}
+
+// RevAiAssistStatus defines model for RevAiAssist.Status.
+type RevAiAssistStatus string
+
+// RevAiDraft defines model for RevAiDraft.
+type RevAiDraft struct {
+	Clarity              *int   `json:"clarity"`
+	CommentsToAuthors    string `json:"commentsToAuthors"`
+	Confidence           *int   `json:"confidence"`
+	ConfidentialComments string `json:"confidentialComments"`
+	Originality          *int   `json:"originality"`
+	OverallScore         *int   `json:"overallScore"`
+	Relevance            *int   `json:"relevance"`
+	Strengths            string `json:"strengths"`
+	Summary              string `json:"summary"`
+	TechnicalQuality     *int   `json:"technicalQuality"`
+	Weaknesses           string `json:"weaknesses"`
 }
 
 // RevAssignmentData defines model for RevAssignmentData.
@@ -522,6 +577,8 @@ type RevScores struct {
 
 // RevWorkspace defines model for RevWorkspace.
 type RevWorkspace struct {
+	// AiAnalysis AI summary and draft review. Null when the conference does not use AI or no analysis exists.
+	AiAnalysis  *RevAiAssist            `json:"aiAnalysis"`
 	Assignment  RevAssignmentSummary    `json:"assignment"`
 	BlindReview RevWorkspaceBlindReview `json:"blindReview"`
 	CanDiscuss  bool                    `json:"canDiscuss"`

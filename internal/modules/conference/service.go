@@ -653,7 +653,7 @@ func (s *Service) settings(ctx context.Context, id uuid.UUID) (ConfSettings, err
 		seriesID = &c.SeriesID.UUID
 	}
 	return ConfSettings{
-		Id: c.ID, Slug: c.Slug, SeriesId: seriesID, SeriesName: textPtr(row.SeriesName), AiAvailable: s.cfg.AnthropicAPIKey != "",
+		Id: c.ID, Slug: c.Slug, SeriesId: seriesID, SeriesName: textPtr(row.SeriesName), AiAvailable: s.cfg.AIAvailable(),
 		Tracks: tracks, Topics: topics, CreatedAt: c.CreatedAt,
 		Name: c.Name, Acronym: c.Acronym, Description: c.Description, Website: c.Website, Location: c.Location,
 		ContactEmail: c.ContactEmail, OrganizerInstitution: c.OrganizerInstitution,
@@ -712,7 +712,7 @@ func (s *Service) UpdateSettings(ctx context.Context, slug string, in ConfSettin
 	if in.ReminderDaysBefore < 0 || in.ReminderDaysBefore > 30 {
 		fields["reminderDaysBefore"] = "Enter a number from 0 to 30."
 	}
-	if in.AiEnabled && s.cfg.AnthropicAPIKey == "" {
+	if in.AiEnabled && !s.cfg.AIAvailable() {
 		fields["aiEnabled"] = "AI assistance is not configured on this server."
 	}
 	if len(fields) > 0 {

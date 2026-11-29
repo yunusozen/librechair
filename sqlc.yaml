@@ -55,3 +55,10 @@ sql:
       go:
         <<: *gocfg
         out: internal/modules/review/db
+  - engine: postgresql
+    schema: db/migrations
+    queries: internal/modules/ai/queries.sql
+    gen:
+      go:
+        <<: *gocfg
+        out: internal/modules/ai/db

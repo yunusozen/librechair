@@ -524,7 +524,7 @@ func TestAssignAndRespond(t *testing.T) {
 	w := e.world()
 	due := time.Date(2027, 3, 1, 12, 0, 0, 0, time.UTC)
 	ref, err := e.svc.Assign(e.chairCtx, w.c.slug, w.p1.Id, w.r1.ID, &due)
-	if err != nil || ref.Status != review.Pending || ref.ReviewStatus != review.RevReviewStateNone {
+	if err != nil || ref.Status != review.RevAssignmentStatusPending || ref.ReviewStatus != review.RevReviewStateNone {
 		t.Fatalf("assign: %+v %v", ref, err)
 	}
 	ev := e.events("review.assigned")
@@ -538,7 +538,7 @@ func TestAssignAndRespond(t *testing.T) {
 		t.Fatalf("decline without reason: %v", err)
 	}
 	sum, err := e.svc.Respond(w.r1Ctx, ref.Id, false, "On leave")
-	if err != nil || sum.Status != review.Declined || sum.DueAt == nil || !sum.DueAt.Equal(due) {
+	if err != nil || sum.Status != review.RevAssignmentStatusDeclined || sum.DueAt == nil || !sum.DueAt.Equal(due) {
 		t.Fatalf("decline: %+v %v", sum, err)
 	}
 	ev = e.events("review.assignment_declined")
@@ -567,7 +567,7 @@ func TestAssignAndRespond(t *testing.T) {
 	}
 	// accept
 	ref2 := e.assign(w, w.p1.Id, w.r2.ID)
-	if sum, err := e.svc.Respond(w.r2Ctx, ref2.Id, true, ""); err != nil || sum.Status != review.Accepted || sum.DueAt != nil {
+	if sum, err := e.svc.Respond(w.r2Ctx, ref2.Id, true, ""); err != nil || sum.Status != review.RevAssignmentStatusAccepted || sum.DueAt != nil {
 		t.Fatalf("accept: %+v %v", sum, err)
 	}
 	// chair updates the due date, then unassigns
@@ -600,7 +600,7 @@ func TestReviewLifecycle(t *testing.T) {
 		t.Fatalf("draft: %+v %v", draft, err)
 	}
 	ws, _ := e.svc.Workspace(w.r1Ctx, ref.Id)
-	if ws.Assignment.Status != review.Accepted || ws.Assignment.ReviewStatus != review.RevReviewStateDraft || ws.CanDiscuss {
+	if ws.Assignment.Status != review.RevAssignmentStatusAccepted || ws.Assignment.ReviewStatus != review.RevReviewStateDraft || ws.CanDiscuss {
 		t.Fatalf("draft accepts the assignment: %+v", ws.Assignment)
 	}
 	if f := fields(errOf(e.svc.SaveReview(w.r1Ctx, ref.Id, review.RevReviewInput{CommentsToAuthors: "short", Submit: true}))); f["overallScore"] == "" ||
@@ -615,7 +615,7 @@ func TestReviewLifecycle(t *testing.T) {
 		t.Log("review.submitted has no subscribers; nothing enqueued")
 	}
 	ws, _ = e.svc.Workspace(w.r1Ctx, ref.Id)
-	if ws.Assignment.Status != review.Completed || !ws.CanDiscuss || !ws.CanEdit {
+	if ws.Assignment.Status != review.RevAssignmentStatusCompleted || !ws.CanDiscuss || !ws.CanEdit {
 		t.Fatalf("after submit: %+v", ws)
 	}
 	// editing after submission keeps it submitted (and validated) and keeps the first submission time
