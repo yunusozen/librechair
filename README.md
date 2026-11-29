@@ -83,4 +83,6 @@ server code and the TypeScript client types.
 
 ## License
 
-To be decided by the maintainers (AGPL-3.0 is proposed in the plan).
+LibreChair is free software, released under the [GNU General Public License v3.0](LICENSE)
+(GPL-3.0-or-later). You may use, study, share and modify it; distributed versions must remain
+under the same license.
