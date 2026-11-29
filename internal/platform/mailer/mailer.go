@@ -1,4 +1,5 @@
-// Package mailer delivers already-rendered messages via SMTP, or logs them in development.
+// Package mailer delivers already-rendered messages via SMTP or the Cloudflare Email Sending API,
+// or logs them in development.
 package mailer
 
 import (
@@ -32,6 +33,9 @@ type Mailer interface {
 func New(cfg config.Config) Mailer {
 	if cfg.MailLogOnly {
 		return logMailer{}
+	}
+	if cfg.MailTransport == "cloudflare" {
+		return newCloudflareMailer(cfg)
 	}
 	return &smtpMailer{cfg: cfg}
 }

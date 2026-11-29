@@ -22,6 +22,7 @@ type Config struct {
 
 	StorageDir string
 
+	MailTransport   string // "smtp" (default) | "cloudflare" (Cloudflare Email Sending REST API over HTTPS)
 	MailFrom        string
 	SMTPHost        string
 	SMTPPort        int
@@ -30,6 +31,9 @@ type Config struct {
 	SMTPTLS         string // "starttls" | "tls" | "none"
 	MailLogOnly     bool   // print emails to the log instead of sending (dev)
 	AdminNotifyMail []string
+
+	CloudflareAccountID  string // for MailTransport=cloudflare
+	CloudflareEmailToken string // API token with "Email Sending: Edit"
 
 	GotenbergURL string // PDF rendering service; empty -> use local Chrome
 	ChromePath   string
@@ -55,31 +59,35 @@ func (c Config) AIAvailable() bool {
 func Load() (Config, error) {
 	loadDotEnv(".env")
 	c := Config{
-		Env:                get("APP_ENV", "development"),
-		HTTPAddr:           get("HTTP_ADDR", ":8080"),
-		SiteName:           get("SITE_NAME", "LibreChair"),
-		SiteURL:            strings.TrimRight(get("SITE_URL", "http://localhost:5173"), "/"),
-		DatabaseURL:        get("DATABASE_URL", "postgres://localhost:5432/librechair?sslmode=disable"),
-		SessionTTL:         time.Duration(getInt("SESSION_TTL_HOURS", 24*14)) * time.Hour,
-		StorageDir:         get("STORAGE_DIR", "var/storage"),
-		MailFrom:           get("MAIL_FROM", "LibreChair <no-reply@localhost>"),
-		SMTPHost:           get("SMTP_HOST", ""),
-		SMTPPort:           getInt("SMTP_PORT", 587),
-		SMTPUser:           get("SMTP_USER", ""),
-		SMTPPassword:       get("SMTP_PASSWORD", ""),
-		SMTPTLS:            get("SMTP_TLS", "starttls"),
-		GotenbergURL:       get("GOTENBERG_URL", ""),
-		ChromePath:         get("CHROME_PATH", ""),
-		AIProvider:         get("AI_PROVIDER", "anthropic"),
-		AnthropicAPIKey:    get("ANTHROPIC_API_KEY", ""),
-		AIMaxPDFMB:         getInt("AI_MAX_PDF_MB", 30),
-		AIModel:            get("AI_MODEL", "claude-opus-5-5"),
-		AIEffort:           get("AI_EFFORT", "high"),
-		RunWorkerInProcess: getBool("RUN_WORKER_IN_PROCESS", true),
-		TrustProxy:         getBool("TRUST_PROXY", false),
+		Env:                  get("APP_ENV", "development"),
+		HTTPAddr:             get("HTTP_ADDR", ":8080"),
+		SiteName:             get("SITE_NAME", "LibreChair"),
+		SiteURL:              strings.TrimRight(get("SITE_URL", "http://localhost:5173"), "/"),
+		DatabaseURL:          get("DATABASE_URL", "postgres://localhost:5432/librechair?sslmode=disable"),
+		SessionTTL:           time.Duration(getInt("SESSION_TTL_HOURS", 24*14)) * time.Hour,
+		StorageDir:           get("STORAGE_DIR", "var/storage"),
+		MailFrom:             get("MAIL_FROM", "LibreChair <no-reply@localhost>"),
+		MailTransport:        get("MAIL_TRANSPORT", "smtp"),
+		CloudflareAccountID:  get("CLOUDFLARE_ACCOUNT_ID", ""),
+		CloudflareEmailToken: get("CLOUDFLARE_EMAIL_TOKEN", ""),
+		SMTPHost:             get("SMTP_HOST", ""),
+		SMTPPort:             getInt("SMTP_PORT", 587),
+		SMTPUser:             get("SMTP_USER", ""),
+		SMTPPassword:         get("SMTP_PASSWORD", ""),
+		SMTPTLS:              get("SMTP_TLS", "starttls"),
+		GotenbergURL:         get("GOTENBERG_URL", ""),
+		ChromePath:           get("CHROME_PATH", ""),
+		AIProvider:           get("AI_PROVIDER", "anthropic"),
+		AnthropicAPIKey:      get("ANTHROPIC_API_KEY", ""),
+		AIMaxPDFMB:           getInt("AI_MAX_PDF_MB", 30),
+		AIModel:              get("AI_MODEL", "claude-opus-5-5"),
+		AIEffort:             get("AI_EFFORT", "high"),
+		RunWorkerInProcess:   getBool("RUN_WORKER_IN_PROCESS", true),
+		TrustProxy:           getBool("TRUST_PROXY", false),
 	}
 	c.SecureCookies = getBool("SECURE_COOKIES", !c.IsDev())
-	c.MailLogOnly = getBool("MAIL_LOG_ONLY", c.SMTPHost == "")
+	mailConfigured := c.SMTPHost != "" || (c.MailTransport == "cloudflare" && c.CloudflareAccountID != "" && c.CloudflareEmailToken != "")
+	c.MailLogOnly = getBool("MAIL_LOG_ONLY", !mailConfigured)
 	for _, e := range strings.Split(get("ADMIN_NOTIFY_EMAILS", ""), ",") {
 		if e = strings.TrimSpace(e); e != "" {
 			c.AdminNotifyMail = append(c.AdminNotifyMail, e)

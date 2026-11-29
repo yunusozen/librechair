@@ -116,6 +116,22 @@ While `SMTP_HOST` is empty, emails are only printed to the worker log; use this 
 Use an address on your own domain in `MAIL_FROM` and make sure the mail server is allowed to send
 for it (SPF/DKIM), otherwise messages end up in spam.
 
+### Cloudflare Email Sending
+
+If your domain is on Cloudflare you can send through Cloudflare Email Sending (Workers Paid plan
+needed to reach arbitrary recipients):
+
+1. Cloudflare dashboard → Email Service → Email Sending → **Onboard Domain** (adds SPF, DKIM, DMARC
+   and bounce records automatically).
+2. Create an API token with only **Account → Email Sending → Edit** (optionally restricted to the
+   server's IP address).
+3. In `.env`: `MAIL_TRANSPORT=cloudflare`, `CLOUDFLARE_ACCOUNT_ID=<id from the dashboard URL>`,
+   `CLOUDFLARE_EMAIL_TOKEN=<token>`, `MAIL_FROM=Conference <no-reply@your-domain>`.
+
+This uses HTTPS (port 443), so it also works on hosts that block outbound SMTP ports — Hetzner Cloud,
+for example, blocks ports 25 and 465 on new servers. Cloudflare's SMTP endpoint (`smtp.mx.cloudflare.net`,
+port 465, user `api_token`) works too where port 465 is open.
+
 ## AI reviewer assistance
 
 With `ANTHROPIC_API_KEY` set, chairs can turn on AI assistance per conference (Settings → AI

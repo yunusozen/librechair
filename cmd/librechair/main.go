@@ -188,7 +188,7 @@ func warnProductionConfig(cfg config.Config) {
 		return
 	}
 	if cfg.MailLogOnly {
-		slog.Warn("SMTP_HOST is not set: emails are only written to the log, nobody receives them")
+		slog.Warn("email is not configured (SMTP_HOST, or MAIL_TRANSPORT=cloudflare with its credentials): emails are only written to the log")
 	}
 	if !strings.HasPrefix(cfg.SiteURL, "https://") {
 		slog.Warn("SITE_URL does not use https; links in emails and on certificates will be insecure", "site_url", cfg.SiteURL)
