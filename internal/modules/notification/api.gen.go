@@ -18,6 +18,7 @@ import (
 const (
 	AcceptedAuthors  MailAudience = "accepted_authors"
 	AllAuthors       MailAudience = "all_authors"
+	ExternalList     MailAudience = "external_list"
 	PcMembers        MailAudience = "pc_members"
 	PendingReviewers MailAudience = "pending_reviewers"
 	Presenters       MailAudience = "presenters"
@@ -31,6 +32,8 @@ func (e MailAudience) Valid() bool {
 	case AcceptedAuthors:
 		return true
 	case AllAuthors:
+		return true
+	case ExternalList:
 		return true
 	case PcMembers:
 		return true
@@ -119,9 +122,34 @@ type ErrorResponse struct {
 	} `json:"error"`
 }
 
+// MailAnnouncementStatus defines model for MailAnnouncementStatus.
+type MailAnnouncementStatus struct {
+	// DailyLimit 0 means announcements are paused
+	DailyLimit int `json:"dailyLimit"`
+	Failed     int `json:"failed"`
+	PerMinute  int `json:"perMinute"`
+	Sending    int `json:"sending"`
+	Sent       int `json:"sent"`
+
+	// SentToday Announcements dispatched today (UTC), all conferences
+	SentToday int `json:"sentToday"`
+
+	// Waiting Queued
+	Waiting int `json:"waiting"`
+}
+
 // MailAudience Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
 // presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+// external_list = the recipients given in the request (announcements such as a call for papers).
 type MailAudience string
+
+// MailExternalRecipient defines model for MailExternalRecipient.
+type MailExternalRecipient struct {
+	Email string `json:"email"`
+
+	// Name Used for {{.Name}}, e.g. "Prof. Dr. Ada Lovelace"
+	Name *string `json:"name,omitempty"`
+}
 
 // MailLogDetail defines model for MailLogDetail.
 type MailLogDetail struct {
@@ -225,10 +253,14 @@ type ListConferenceEmailsParamsStatus string
 type SendBulkEmailJSONBody struct {
 	// Audience Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
 	// presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+	// external_list = the recipients given in the request (announcements such as a call for papers).
 	Audience MailAudience `json:"audience"`
 	Body     string       `json:"body"`
 	DryRun   bool         `json:"dryRun"`
-	Subject  string       `json:"subject"`
+
+	// Recipients Only for audience=external_list.
+	Recipients *[]MailExternalRecipient `json:"recipients,omitempty"`
+	Subject    string                   `json:"subject"`
 }
 
 // SaveEmailTemplateJSONRequestBody defines body for SaveEmailTemplate for application/json ContentType.
@@ -257,13 +289,22 @@ type ServerInterface interface {
 	// ListConferenceEmails Email log, newest first.
 	// (GET /api/conferences/{slug}/emails)
 	ListConferenceEmails(w http.ResponseWriter, r *http.Request, slug Slug, params ListConferenceEmailsParams)
+	// GetAnnouncementStatus Progress of this conference's announcements and the server's sending limits.
+	// (GET /api/conferences/{slug}/emails/announcements)
+	GetAnnouncementStatus(w http.ResponseWriter, r *http.Request, slug Slug)
 	// SendBulkEmail Email an audience. Each recipient gets an individual email (no visible recipient list). Placeholders:
 	// {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
+	// audience=external_list sends an announcement (e.g. call for papers) to the given recipients: addresses
+	// that unsubscribed or bounced, and addresses this conference already announced to, are skipped; every
+	// email carries an unsubscribe link; delivery is throttled under the server's daily announcement limit.
 	// (POST /api/conferences/{slug}/emails/bulk)
 	SendBulkEmail(w http.ResponseWriter, r *http.Request, slug Slug)
 
 	// (GET /api/conferences/{slug}/emails/{emailId})
 	GetConferenceEmail(w http.ResponseWriter, r *http.Request, slug Slug, emailId openapi_types.UUID)
+	// Unsubscribe Stop announcements to the address the unsubscribe link was sent to (public, idempotent).
+	// (POST /api/unsubscribe/{token})
+	Unsubscribe(w http.ResponseWriter, r *http.Request, token string)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -299,8 +340,17 @@ func (_ Unimplemented) ListConferenceEmails(w http.ResponseWriter, r *http.Reque
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// GetAnnouncementStatus Progress of this conference's announcements and the server's sending limits.
+// (GET /api/conferences/{slug}/emails/announcements)
+func (_ Unimplemented) GetAnnouncementStatus(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // SendBulkEmail Email an audience. Each recipient gets an individual email (no visible recipient list). Placeholders:
 // {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
+// audience=external_list sends an announcement (e.g. call for papers) to the given recipients: addresses
+// that unsubscribed or bounced, and addresses this conference already announced to, are skipped; every
+// email carries an unsubscribe link; delivery is throttled under the server's daily announcement limit.
 // (POST /api/conferences/{slug}/emails/bulk)
 func (_ Unimplemented) SendBulkEmail(w http.ResponseWriter, r *http.Request, slug Slug) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -308,6 +358,12 @@ func (_ Unimplemented) SendBulkEmail(w http.ResponseWriter, r *http.Request, slu
 
 // (GET /api/conferences/{slug}/emails/{emailId})
 func (_ Unimplemented) GetConferenceEmail(w http.ResponseWriter, r *http.Request, slug Slug, emailId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// Unsubscribe Stop announcements to the address the unsubscribe link was sent to (public, idempotent).
+// (POST /api/unsubscribe/{token})
+func (_ Unimplemented) Unsubscribe(w http.ResponseWriter, r *http.Request, token string) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -545,6 +601,32 @@ func (siw *ServerInterfaceWrapper) ListConferenceEmails(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetAnnouncementStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetAnnouncementStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAnnouncementStatus(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SendBulkEmail operation middleware
 func (siw *ServerInterfaceWrapper) SendBulkEmail(w http.ResponseWriter, r *http.Request) {
 
@@ -597,6 +679,32 @@ func (siw *ServerInterfaceWrapper) GetConferenceEmail(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetConferenceEmail(w, r, slug, emailId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// Unsubscribe operation middleware
+func (siw *ServerInterfaceWrapper) Unsubscribe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token" -------------
+	var token string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token", chi.URLParam(r, "token"), &token, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Unsubscribe(w, r, token)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -734,6 +842,12 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/conferences/{slug}/emails/bulk", wrapper.SendBulkEmail)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/conferences/{slug}/emails/announcements", wrapper.GetAnnouncementStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/unsubscribe/{token}", wrapper.Unsubscribe)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/conferences/{slug}/emails", wrapper.ListConferenceEmails)

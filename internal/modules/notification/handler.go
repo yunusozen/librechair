@@ -72,3 +72,16 @@ func (h *handler) GetConferenceEmail(w http.ResponseWriter, r *http.Request, slu
 	out, err := h.svc.GetEmail(r.Context(), slug, emailId)
 	reply(w, r, http.StatusOK, out, err)
 }
+
+func (h *handler) GetAnnouncementStatus(w http.ResponseWriter, r *http.Request, slug Slug) {
+	out, err := h.svc.AnnouncementStatus(r.Context(), slug)
+	reply(w, r, http.StatusOK, out, err)
+}
+
+func (h *handler) Unsubscribe(w http.ResponseWriter, r *http.Request, token string) {
+	if err := h.svc.Unsubscribe(r.Context(), token); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	httpx.NoContent(w)
+}

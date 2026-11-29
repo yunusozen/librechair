@@ -57,3 +57,57 @@ WHERE conference_id = @conference_id::uuid
 
 -- name: GetConferenceEmail :one
 SELECT * FROM outgoing_emails WHERE id = $1 AND conference_id = $2;
+
+-- --- announcements (throttled external mailing) ---
+
+-- name: CreateAnnouncementEmail :one
+INSERT INTO outgoing_emails (conference_id, template_key, to_addresses, subject, body_text, throttled, unsubscribe_token)
+VALUES (@conference_id, 'announcement', @to_addresses, @subject, @body_text, true, @unsubscribe_token)
+RETURNING id;
+
+-- name: CountThrottledDispatchedSince :one
+SELECT count(*)::int FROM outgoing_emails WHERE throttled AND dispatched_at >= @since::timestamptz;
+
+-- name: ClaimThrottledEmails :many
+UPDATE outgoing_emails SET dispatched_at = now()
+WHERE id IN (
+    SELECT id FROM outgoing_emails
+    WHERE throttled AND dispatched_at IS NULL AND status = 'queued'
+    ORDER BY created_at, id
+    LIMIT @lim::int
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id;
+
+-- name: AnnouncedAddresses :many
+-- Lower-cased addresses that already have an announcement for this conference (queued or sent).
+SELECT DISTINCT lower(a)::text AS email
+FROM outgoing_emails, unnest(to_addresses) AS a
+WHERE conference_id = @conference_id::uuid AND template_key = 'announcement' AND status <> 'failed';
+
+-- name: SuppressedAmong :many
+SELECT email::text FROM email_suppressions WHERE email = ANY(@emails::citext[]);
+
+-- name: IsSuppressed :one
+SELECT EXISTS (SELECT 1 FROM email_suppressions WHERE email = @email::citext);
+
+-- name: AddSuppression :exec
+INSERT INTO email_suppressions (email, reason) VALUES (@email::citext, @reason) ON CONFLICT (email) DO NOTHING;
+
+-- name: EmailByUnsubscribeToken :one
+SELECT id, to_addresses FROM outgoing_emails WHERE unsubscribe_token = @token::text;
+
+-- name: CancelQueuedAnnouncements :execrows
+-- Drops undelivered announcements to a suppressed address (they never reach the worker).
+UPDATE outgoing_emails SET status = 'failed', error = @error::text
+WHERE throttled AND dispatched_at IS NULL AND status = 'queued'
+  AND lower(to_addresses[1]) = lower(@email::text);
+
+-- name: AnnouncementStats :one
+SELECT
+  count(*) FILTER (WHERE status = 'queued' AND dispatched_at IS NULL)::int AS waiting,
+  count(*) FILTER (WHERE status = 'queued' AND dispatched_at IS NOT NULL)::int AS sending,
+  count(*) FILTER (WHERE status = 'sent')::int AS sent,
+  count(*) FILTER (WHERE status = 'failed')::int AS failed
+FROM outgoing_emails
+WHERE conference_id = @conference_id::uuid AND template_key = 'announcement';

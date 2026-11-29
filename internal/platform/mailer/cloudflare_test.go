@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -52,5 +53,25 @@ func TestCloudflareMailerErrors(t *testing.T) {
 	err := m.Send(context.Background(), Message{To: []string{"a@example.org"}, Subject: "s", Text: "b"})
 	if err == nil || !strings.Contains(err.Error(), "10208") {
 		t.Fatalf("expected API error, got %v", err)
+	}
+}
+
+func TestCloudflareMailerHeadersAndBounce(t *testing.T) {
+	var got cfRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewDecoder(r.Body).Decode(&got)
+		_, _ = w.Write([]byte(`{"success":true,"errors":[],"result":{"permanent_bounces":["a@example.org"]}}`))
+	}))
+	defer srv.Close()
+	m := newCloudflareMailer(config.Config{MailFrom: "no-reply@example.org", CloudflareAccountID: "a", CloudflareEmailToken: "t"})
+	m.endpoint = srv.URL
+	err := m.Send(context.Background(), Message{To: []string{"a@example.org"}, Subject: "s", Text: "b",
+		Headers: map[string]string{"List-Unsubscribe": "<https://x/unsubscribe/t>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}})
+	if got.Headers["List-Unsubscribe"] != "<https://x/unsubscribe/t>" || got.Headers["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" {
+		t.Fatalf("headers not sent: %+v", got.Headers)
+	}
+	var u *UndeliverableError
+	if !errors.As(err, &u) || len(u.Bounced) != 1 {
+		t.Fatalf("expected UndeliverableError, got %v", err)
 	}
 }

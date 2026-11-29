@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -32,6 +33,8 @@ func (m *Module) Routes(r chi.Router) {
 
 func NewModule(svc *Service, q *queue.Queue, bus *events.Bus) *Module {
 	river.AddWorker(q.Workers, &deliverWorker{svc: svc})
+	river.AddWorker(q.Workers, &announceDispatchWorker{svc: svc})
+	q.Every(time.Minute, func() river.JobArgs { return announceDispatchArgs{} })
 
 	link := func(path, token string) string { return svc.cfg.SiteURL + path + "?token=" + url.QueryEscape(token) }
 

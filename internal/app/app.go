@@ -100,6 +100,10 @@ func (a *App) Router(spa fs.FS) http.Handler {
 		api.HandleFunc("/api/*", func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	})
 
+	// RFC 8058 one-click unsubscribe (List-Unsubscribe-Post); mail providers post without cookies, so
+	// this is outside the CSRF-protected API group. GET /unsubscribe/{token} is the SPA page.
+	r.With(httpx.Logger).Post("/unsubscribe/{token}", a.Notify.OneClickUnsubscribe)
+
 	r.Handle("/*", spaHandler(spa))
 	return r
 }

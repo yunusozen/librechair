@@ -270,10 +270,22 @@ func (w *deliverWorker) Work(ctx context.Context, job *river.Job[deliverArgs]) e
 	if err != nil {
 		return err
 	}
-	if e.Status == "sent" {
-		return nil
+	if e.Status != "queued" {
+		return nil // sent, or failed for good (e.g. an announcement cancelled by an unsubscribe)
 	}
 	msg := mailer.Message{To: e.ToAddresses, Cc: e.CcAddresses, Subject: e.Subject, Text: e.BodyText}
+	if e.Throttled {
+		if len(e.ToAddresses) > 0 {
+			suppressed, err := w.svc.q.IsSuppressed(ctx, e.ToAddresses[0])
+			if err != nil {
+				return err
+			}
+			if suppressed {
+				return w.svc.q.MarkEmailFailed(ctx, db.MarkEmailFailedParams{ID: e.ID, Status: "failed", Error: "not sent: address unsubscribed or bounced"})
+			}
+		}
+		msg.Headers = w.svc.announcementHeaders(e)
+	}
 	if len(e.AttachmentDocumentIds) > 0 {
 		if w.svc.attachments == nil {
 			return errors.New("notification: email has attachments but no attachment source is configured")
@@ -283,6 +295,16 @@ func (w *deliverWorker) Work(ctx context.Context, job *river.Job[deliverArgs]) e
 		}
 	}
 	if err := w.svc.mailer.Send(ctx, msg); err != nil {
+		if isUndeliverable(err) {
+			// Retrying cannot help and would spend the provider's quota.
+			_ = w.svc.q.MarkEmailFailed(ctx, db.MarkEmailFailedParams{ID: e.ID, Status: "failed", Error: err.Error()})
+			if e.Throttled && len(e.ToAddresses) > 0 {
+				if serr := w.svc.suppress(ctx, e.ToAddresses[0], "bounced"); serr != nil {
+					return serr
+				}
+			}
+			return river.JobCancel(err)
+		}
 		status := "queued"
 		if job.Attempt >= job.MaxAttempts {
 			status = "failed"

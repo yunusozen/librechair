@@ -37,12 +37,13 @@ type cfAttachment struct {
 }
 
 type cfRequest struct {
-	From        cfAddress      `json:"from"`
-	To          []string       `json:"to"`
-	Cc          []string       `json:"cc,omitempty"`
-	Subject     string         `json:"subject"`
-	Text        string         `json:"text"`
-	Attachments []cfAttachment `json:"attachments,omitempty"`
+	From        cfAddress         `json:"from"`
+	To          []string          `json:"to"`
+	Cc          []string          `json:"cc,omitempty"`
+	Subject     string            `json:"subject"`
+	Text        string            `json:"text"`
+	Attachments []cfAttachment    `json:"attachments,omitempty"`
+	Headers     map[string]string `json:"headers,omitempty"`
 }
 
 type cfResponse struct {
@@ -73,7 +74,7 @@ func newCloudflareMailer(cfg config.Config) *cloudflareMailer {
 }
 
 func (c *cloudflareMailer) Send(ctx context.Context, m Message) error {
-	req := cfRequest{From: c.from, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: m.Text}
+	req := cfRequest{From: c.from, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: m.Text, Headers: m.Headers}
 	for _, a := range m.Attachments {
 		req.Attachments = append(req.Attachments, cfAttachment{
 			Content: base64.StdEncoding.EncodeToString(a.Data), Filename: a.Filename,
@@ -108,7 +109,7 @@ func (c *cloudflareMailer) Send(ctx context.Context, m Message) error {
 	if out.Result != nil && len(out.Result.PermanentBounces)+len(out.Result.SuppressedRecipients) > 0 &&
 		len(out.Result.PermanentBounces)+len(out.Result.SuppressedRecipients) >= len(m.To)+len(m.Cc) {
 		// Every recipient bounced or is suppressed: retrying will not help, but record it as a failure.
-		return fmt.Errorf("cloudflare email: not delivered (bounced: %v, suppressed: %v)", out.Result.PermanentBounces, out.Result.SuppressedRecipients)
+		return fmt.Errorf("cloudflare email: %w", &UndeliverableError{Bounced: out.Result.PermanentBounces, Suppressed: out.Result.SuppressedRecipients})
 	}
 	return nil
 }

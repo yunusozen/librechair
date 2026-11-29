@@ -1344,8 +1344,49 @@ export interface paths {
         /**
          * Email an audience. Each recipient gets an individual email (no visible recipient list). Placeholders:
          *     {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
+         *     audience=external_list sends an announcement (e.g. call for papers) to the given recipients: addresses
+         *     that unsubscribed or bounced, and addresses this conference already announced to, are skipped; every
+         *     email carries an unsubscribe link; delivery is throttled under the server's daily announcement limit.
          */
         post: operations["sendBulkEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/emails/announcements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Progress of this conference's announcements and the server's sending limits. */
+        get: operations["getAnnouncementStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop announcements to the address the unsubscribe link was sent to (public, idempotent). */
+        post: operations["unsubscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2484,9 +2525,27 @@ export interface components {
         /**
          * @description Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
          *     presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+         *     external_list = the recipients given in the request (announcements such as a call for papers).
          * @enum {string}
          */
-        MailAudience: "all_authors" | "accepted_authors" | "rejected_authors" | "undecided_authors" | "presenters" | "pc_members" | "pending_reviewers";
+        MailAudience: "all_authors" | "accepted_authors" | "rejected_authors" | "undecided_authors" | "presenters" | "pc_members" | "pending_reviewers" | "external_list";
+        MailExternalRecipient: {
+            email: string;
+            /** @description Used for {{.Name}}, e.g. "Prof. Dr. Ada Lovelace" */
+            name?: string;
+        };
+        MailAnnouncementStatus: {
+            /** @description Queued */
+            waiting: number;
+            sending: number;
+            sent: number;
+            failed: number;
+            /** @description Announcements dispatched today (UTC), all conferences */
+            sentToday: number;
+            /** @description 0 means announcements are paused */
+            dailyLimit: number;
+            perMinute: number;
+        };
         MailPlaceholder: {
             /** @description As written in the template, e.g. {{.Title}} */
             name: string;
@@ -4639,6 +4698,8 @@ export interface operations {
                     subject: string;
                     body: string;
                     dryRun: boolean;
+                    /** @description Only for audience=external_list. */
+                    recipients?: components["schemas"]["MailExternalRecipient"][];
                 };
             };
         };
@@ -4654,10 +4715,59 @@ export interface operations {
                         /** @description Up to 10 recipient addresses */
                         sample: string[];
                         sent: boolean;
+                        /** @description external_list: unsubscribed or bounced addresses left out */
+                        skippedSuppressed?: number;
+                        /** @description external_list: addresses this conference already announced to */
+                        skippedAlreadySent?: number;
+                        /** @description external_list: addresses that are not valid email addresses (left out) */
+                        invalid?: string[];
                     };
                 };
             };
             422: components["responses"]["Error"];
+        };
+    };
+    getAnnouncementStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailAnnouncementStatus"];
+                };
+            };
+        };
+    };
+    unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unsubscribed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
         };
     };
     listConferenceEmails: {

@@ -13,6 +13,128 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addSuppression = `-- name: AddSuppression :exec
+INSERT INTO email_suppressions (email, reason) VALUES ($1::citext, $2) ON CONFLICT (email) DO NOTHING
+`
+
+type AddSuppressionParams struct {
+	Email  string
+	Reason string
+}
+
+func (q *Queries) AddSuppression(ctx context.Context, arg AddSuppressionParams) error {
+	_, err := q.db.Exec(ctx, addSuppression, arg.Email, arg.Reason)
+	return err
+}
+
+const announcedAddresses = `-- name: AnnouncedAddresses :many
+SELECT DISTINCT lower(a)::text AS email
+FROM outgoing_emails, unnest(to_addresses) AS a
+WHERE conference_id = $1::uuid AND template_key = 'announcement' AND status <> 'failed'
+`
+
+// Lower-cased addresses that already have an announcement for this conference (queued or sent).
+func (q *Queries) AnnouncedAddresses(ctx context.Context, conferenceID uuid.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, announcedAddresses, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const announcementStats = `-- name: AnnouncementStats :one
+SELECT
+  count(*) FILTER (WHERE status = 'queued' AND dispatched_at IS NULL)::int AS waiting,
+  count(*) FILTER (WHERE status = 'queued' AND dispatched_at IS NOT NULL)::int AS sending,
+  count(*) FILTER (WHERE status = 'sent')::int AS sent,
+  count(*) FILTER (WHERE status = 'failed')::int AS failed
+FROM outgoing_emails
+WHERE conference_id = $1::uuid AND template_key = 'announcement'
+`
+
+type AnnouncementStatsRow struct {
+	Waiting int32
+	Sending int32
+	Sent    int32
+	Failed  int32
+}
+
+func (q *Queries) AnnouncementStats(ctx context.Context, conferenceID uuid.UUID) (AnnouncementStatsRow, error) {
+	row := q.db.QueryRow(ctx, announcementStats, conferenceID)
+	var i AnnouncementStatsRow
+	err := row.Scan(
+		&i.Waiting,
+		&i.Sending,
+		&i.Sent,
+		&i.Failed,
+	)
+	return i, err
+}
+
+const cancelQueuedAnnouncements = `-- name: CancelQueuedAnnouncements :execrows
+UPDATE outgoing_emails SET status = 'failed', error = $1::text
+WHERE throttled AND dispatched_at IS NULL AND status = 'queued'
+  AND lower(to_addresses[1]) = lower($2::text)
+`
+
+type CancelQueuedAnnouncementsParams struct {
+	Error string
+	Email string
+}
+
+// Drops undelivered announcements to a suppressed address (they never reach the worker).
+func (q *Queries) CancelQueuedAnnouncements(ctx context.Context, arg CancelQueuedAnnouncementsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, cancelQueuedAnnouncements, arg.Error, arg.Email)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const claimThrottledEmails = `-- name: ClaimThrottledEmails :many
+UPDATE outgoing_emails SET dispatched_at = now()
+WHERE id IN (
+    SELECT id FROM outgoing_emails
+    WHERE throttled AND dispatched_at IS NULL AND status = 'queued'
+    ORDER BY created_at, id
+    LIMIT $1::int
+    FOR UPDATE SKIP LOCKED
+)
+RETURNING id
+`
+
+func (q *Queries) ClaimThrottledEmails(ctx context.Context, lim int32) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, claimThrottledEmails, lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const copyEmailTemplates = `-- name: CopyEmailTemplates :exec
 INSERT INTO email_templates (conference_id, key, subject, body)
 SELECT $1::uuid, key, subject, body FROM email_templates WHERE conference_id = $2::uuid
@@ -59,6 +181,46 @@ func (q *Queries) CountConferenceEmails(ctx context.Context, arg CountConference
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const countThrottledDispatchedSince = `-- name: CountThrottledDispatchedSince :one
+SELECT count(*)::int FROM outgoing_emails WHERE throttled AND dispatched_at >= $1::timestamptz
+`
+
+func (q *Queries) CountThrottledDispatchedSince(ctx context.Context, since time.Time) (int32, error) {
+	row := q.db.QueryRow(ctx, countThrottledDispatchedSince, since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const createAnnouncementEmail = `-- name: CreateAnnouncementEmail :one
+
+INSERT INTO outgoing_emails (conference_id, template_key, to_addresses, subject, body_text, throttled, unsubscribe_token)
+VALUES ($1, 'announcement', $2, $3, $4, true, $5)
+RETURNING id
+`
+
+type CreateAnnouncementEmailParams struct {
+	ConferenceID     uuid.NullUUID
+	ToAddresses      []string
+	Subject          string
+	BodyText         string
+	UnsubscribeToken pgtype.Text
+}
+
+// --- announcements (throttled external mailing) ---
+func (q *Queries) CreateAnnouncementEmail(ctx context.Context, arg CreateAnnouncementEmailParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createAnnouncementEmail,
+		arg.ConferenceID,
+		arg.ToAddresses,
+		arg.Subject,
+		arg.BodyText,
+		arg.UnsubscribeToken,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const createOutgoingEmail = `-- name: CreateOutgoingEmail :one
@@ -108,8 +270,24 @@ func (q *Queries) DeleteEmailTemplate(ctx context.Context, arg DeleteEmailTempla
 	return err
 }
 
+const emailByUnsubscribeToken = `-- name: EmailByUnsubscribeToken :one
+SELECT id, to_addresses FROM outgoing_emails WHERE unsubscribe_token = $1::text
+`
+
+type EmailByUnsubscribeTokenRow struct {
+	ID          uuid.UUID
+	ToAddresses []string
+}
+
+func (q *Queries) EmailByUnsubscribeToken(ctx context.Context, token string) (EmailByUnsubscribeTokenRow, error) {
+	row := q.db.QueryRow(ctx, emailByUnsubscribeToken, token)
+	var i EmailByUnsubscribeTokenRow
+	err := row.Scan(&i.ID, &i.ToAddresses)
+	return i, err
+}
+
 const getConferenceEmail = `-- name: GetConferenceEmail :one
-SELECT id, conference_id, submission_id, template_key, to_addresses, cc_addresses, subject, body_text, attachment_document_ids, status, error, attempts, created_at, sent_at FROM outgoing_emails WHERE id = $1 AND conference_id = $2
+SELECT id, conference_id, submission_id, template_key, to_addresses, cc_addresses, subject, body_text, attachment_document_ids, status, error, attempts, created_at, sent_at, throttled, dispatched_at, unsubscribe_token FROM outgoing_emails WHERE id = $1 AND conference_id = $2
 `
 
 type GetConferenceEmailParams struct {
@@ -135,6 +313,9 @@ func (q *Queries) GetConferenceEmail(ctx context.Context, arg GetConferenceEmail
 		&i.Attempts,
 		&i.CreatedAt,
 		&i.SentAt,
+		&i.Throttled,
+		&i.DispatchedAt,
+		&i.UnsubscribeToken,
 	)
 	return i, err
 }
@@ -162,7 +343,7 @@ func (q *Queries) GetEmailTemplateOverride(ctx context.Context, arg GetEmailTemp
 }
 
 const getOutgoingEmail = `-- name: GetOutgoingEmail :one
-SELECT id, conference_id, submission_id, template_key, to_addresses, cc_addresses, subject, body_text, attachment_document_ids, status, error, attempts, created_at, sent_at FROM outgoing_emails WHERE id = $1
+SELECT id, conference_id, submission_id, template_key, to_addresses, cc_addresses, subject, body_text, attachment_document_ids, status, error, attempts, created_at, sent_at, throttled, dispatched_at, unsubscribe_token FROM outgoing_emails WHERE id = $1
 `
 
 func (q *Queries) GetOutgoingEmail(ctx context.Context, id uuid.UUID) (OutgoingEmail, error) {
@@ -183,8 +364,22 @@ func (q *Queries) GetOutgoingEmail(ctx context.Context, id uuid.UUID) (OutgoingE
 		&i.Attempts,
 		&i.CreatedAt,
 		&i.SentAt,
+		&i.Throttled,
+		&i.DispatchedAt,
+		&i.UnsubscribeToken,
 	)
 	return i, err
+}
+
+const isSuppressed = `-- name: IsSuppressed :one
+SELECT EXISTS (SELECT 1 FROM email_suppressions WHERE email = $1::citext)
+`
+
+func (q *Queries) IsSuppressed(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, isSuppressed, email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const listConferenceEmails = `-- name: ListConferenceEmails :many
@@ -313,6 +508,30 @@ UPDATE outgoing_emails SET status = 'sent', sent_at = now(), error = '', attempt
 func (q *Queries) MarkEmailSent(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, markEmailSent, id)
 	return err
+}
+
+const suppressedAmong = `-- name: SuppressedAmong :many
+SELECT email::text FROM email_suppressions WHERE email = ANY($1::citext[])
+`
+
+func (q *Queries) SuppressedAmong(ctx context.Context, emails []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, suppressedAmong, emails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []string{}
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const upsertEmailTemplate = `-- name: UpsertEmailTemplate :one

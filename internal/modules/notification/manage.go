@@ -192,6 +192,11 @@ type BulkResult struct {
 	Recipients int      `json:"recipients"`
 	Sample     []string `json:"sample"`
 	Sent       bool     `json:"sent"`
+
+	// external_list only
+	SkippedSuppressed  int      `json:"skippedSuppressed"`
+	SkippedAlreadySent int      `json:"skippedAlreadySent"`
+	Invalid            []string `json:"invalid"`
 }
 
 func (s *Service) SendBulk(ctx context.Context, slug string, in SendBulkEmailJSONBody) (BulkResult, error) {
@@ -209,11 +214,16 @@ func (s *Service) SendBulk(ctx context.Context, slug string, in SendBulkEmailJSO
 	if err != nil {
 		return BulkResult{}, err
 	}
+	if in.Audience == ExternalList {
+		return s.sendAnnouncement(ctx, conf, in)
+	} else if in.Recipients != nil {
+		return BulkResult{}, httpx.Validation(map[string]string{"recipients": "Recipients are only used with an external list."})
+	}
 	list, err := s.audience(ctx, conf, in.Audience)
 	if err != nil {
 		return BulkResult{}, err
 	}
-	res := BulkResult{Recipients: len(list), Sample: []string{}}
+	res := BulkResult{Recipients: len(list), Sample: []string{}, Invalid: []string{}}
 	for i := 0; i < len(list) && i < bulkSampleSize; i++ {
 		res.Sample = append(res.Sample, list[i].Email)
 	}
@@ -437,8 +447,12 @@ func (s *Service) GetEmail(ctx context.Context, slug string, id uuid.UUID) (Mail
 		}
 	}
 	body := r.BodyText
-	if r.TemplateKey == "committee_invitation" {
+	switch r.TemplateKey {
+	case "committee_invitation":
 		body = redactInvitationTokens(body)
+	case announcementKey:
+		// the link would let anyone reading the log unsubscribe the recipient
+		body = unsubscribeLink.ReplaceAllString(body, "/unsubscribe/…")
 	}
 	return MailLogDetail{
 		Id: r.ID, TemplateKey: r.TemplateKey, To: nonNil(r.ToAddresses), Cc: nonNil(r.CcAddresses), Subject: r.Subject, Body: body,

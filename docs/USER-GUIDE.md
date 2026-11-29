@@ -74,3 +74,10 @@ its details and download files.
 **Emails → Send email** writes to all authors, accepted authors, presenting authors, PC members or
 reviewers with unfinished reviews. Use **Check recipients** first. Every email, including bulk ones,
 appears in **Emails → Log** with its delivery status.
+
+To announce your call for papers to people outside the system, choose **External mailing list
+(announcement)** and paste the list, one person per line as `email,name` (rows copied from a
+spreadsheet work too). The name fills `{{.Name}}`, e.g. "Prof. Dr. Ada Lovelace". **Check recipients**
+shows how many will get it and which addresses were skipped (invalid, unsubscribed, or already sent
+this conference's announcement). The emails then go out gradually under the server's daily limit;
+the progress is shown on the same page. Every announcement ends with an unsubscribe link.

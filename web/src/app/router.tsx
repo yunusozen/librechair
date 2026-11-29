@@ -146,6 +146,11 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/forgot-password", component: ForgotPasswordPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/reset-password", validateSearch: tokenSearch, component: ResetPasswordPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/account", beforeLoad: requireAuth, component: AccountPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/unsubscribe/$token",
+    component: lazyRouteComponent(() => import("@/features/public/UnsubscribePage"), "UnsubscribePage"),
+  }),
 
   // Conferences (public + signed-in)
   createRoute({ getParentRoute: () => rootRoute, path: "/conferences", component: ConferenceListPage }),

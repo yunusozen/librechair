@@ -32,6 +32,11 @@ type Config struct {
 	MailLogOnly     bool   // print emails to the log instead of sending (dev)
 	AdminNotifyMail []string
 
+	// Announcements to external mailing lists (calls for papers) are sent slowly, under a daily cap,
+	// so a large list never exhausts the mail provider's quota needed by account and conference emails.
+	AnnounceDailyLimit int // announcements dispatched per UTC day (0 = paused)
+	AnnouncePerMinute  int // announcements dispatched per minute
+
 	CloudflareAccountID  string // for MailTransport=cloudflare
 	CloudflareEmailToken string // API token with "Email Sending: Edit"
 
@@ -84,6 +89,8 @@ func Load() (Config, error) {
 		AIEffort:             get("AI_EFFORT", "high"),
 		RunWorkerInProcess:   getBool("RUN_WORKER_IN_PROCESS", true),
 		TrustProxy:           getBool("TRUST_PROXY", false),
+		AnnounceDailyLimit:   getInt("MAIL_ANNOUNCE_DAILY_LIMIT", 100),
+		AnnouncePerMinute:    getInt("MAIL_ANNOUNCE_PER_MINUTE", 2),
 	}
 	c.SecureCookies = getBool("SECURE_COOKIES", !c.IsDev())
 	mailConfigured := c.SMTPHost != "" || (c.MailTransport == "cloudflare" && c.CloudflareAccountID != "" && c.CloudflareEmailToken != "")

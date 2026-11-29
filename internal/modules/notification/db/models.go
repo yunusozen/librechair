@@ -148,6 +148,12 @@ type DocumentTemplate struct {
 	UpdatedAt            time.Time
 }
 
+type EmailSuppression struct {
+	Email     string
+	Reason    string
+	CreatedAt time.Time
+}
+
 type EmailTemplate struct {
 	ConferenceID uuid.UUID
 	Key          string
@@ -208,6 +214,9 @@ type OutgoingEmail struct {
 	Attempts              int16
 	CreatedAt             time.Time
 	SentAt                *time.Time
+	Throttled             bool
+	DispatchedAt          *time.Time
+	UnsubscribeToken      pgtype.Text
 }
 
 type Review struct {

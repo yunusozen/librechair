@@ -24,6 +24,18 @@ type Message struct {
 	Subject     string
 	Text        string
 	Attachments []Attachment
+	// Headers are extra headers such as List-Unsubscribe (allow-listed by the Cloudflare API).
+	Headers map[string]string
+}
+
+// UndeliverableError reports that the provider accepted the request but every recipient
+// permanently bounced or is on its suppression list; retrying will not help.
+type UndeliverableError struct {
+	Bounced, Suppressed []string
+}
+
+func (e *UndeliverableError) Error() string {
+	return fmt.Sprintf("not delivered (bounced: %v, suppressed: %v)", e.Bounced, e.Suppressed)
 }
 
 type Mailer interface {
@@ -64,6 +76,9 @@ func (s *smtpMailer) Send(ctx context.Context, m Message) error {
 		}
 	}
 	msg.Subject(m.Subject)
+	for k, v := range m.Headers {
+		msg.SetGenHeader(mail.Header(k), v)
+	}
 	msg.SetBodyString(mail.TypeTextPlain, m.Text)
 	for _, a := range m.Attachments {
 		if err := msg.AttachReader(a.Filename, bytesReader(a.Data), mail.WithFileContentType(mail.ContentType(a.ContentType))); err != nil {

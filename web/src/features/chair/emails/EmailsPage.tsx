@@ -25,10 +25,12 @@ import {
   BULK_PLACEHOLDERS,
   PAGE_SIZE,
   STATUS_LABELS,
+  announcementQuery,
   detailQuery,
   errorText,
   logQuery,
   mailKeys,
+  parseRecipients,
   previewQuery,
   templatesQuery,
   type MailAudience,
@@ -313,6 +315,9 @@ interface BulkResult {
   recipients: number;
   sample: string[];
   sent: boolean;
+  skippedSuppressed?: number;
+  skippedAlreadySent?: number;
+  invalid?: string[];
 }
 
 function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
@@ -320,6 +325,7 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
   const [audience, setAudience] = useState<MailAudience>("all_authors");
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
+  const [listText, setListText] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [check, setCheck] = useState<{ sig: string; result: BulkResult } | null>(null);
@@ -328,13 +334,15 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
   const subjectRef = useRef<HTMLInputElement>(null);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
 
-  const sig = JSON.stringify([audience, subject, body]);
+  const external = audience === "external_list";
+  const recipients = useMemo(() => (external ? parseRecipients(listText) : []), [external, listText]);
+  const sig = JSON.stringify([audience, subject, body, recipients]);
   const checked = check && check.sig === sig ? check.result : null;
   const audienceInfo = AUDIENCES.find((a) => a.value === audience);
 
   const bulk = useMutation({
     mutationFn: (dryRun: boolean) =>
-      call(client.POST("/api/conferences/{slug}/emails/bulk", { params: { path: { slug } }, body: { audience, subject, body, dryRun } })),
+      call(client.POST("/api/conferences/{slug}/emails/bulk", { params: { path: { slug } }, body: { audience, subject, body, dryRun, ...(external ? { recipients } : {}) } })),
     onMutate: () => {
       setErrors({});
       setFormError(null);
@@ -357,8 +365,14 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
         setCheck(null);
         setSubject("");
         setBody("");
+        setListText("");
         void qc.invalidateQueries({ queryKey: [...mailKeys.all(slug), "log"] });
-        toast(`Email queued for ${r.recipients} ${r.recipients === 1 ? "recipient" : "recipients"}.`);
+        void qc.invalidateQueries({ queryKey: [...mailKeys.all(slug), "announcements"] });
+        toast(
+          external
+            ? `Announcement queued for ${r.recipients} ${r.recipients === 1 ? "recipient" : "recipients"}; it goes out gradually.`
+            : `Email queued for ${r.recipients} ${r.recipients === 1 ? "recipient" : "recipients"}.`,
+        );
       },
     });
 
@@ -368,7 +382,7 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
   };
   const insert = (token: string) =>
     focus === "subject" ? insertAtCursor(subjectRef.current, subject, token, (v) => set("subject", v)) : insertAtCursor(bodyRef.current, body, token, (v) => set("body", v));
-  const ready = subject.trim() !== "" && body.trim() !== "";
+  const ready = subject.trim() !== "" && body.trim() !== "" && (!external || recipients.length > 0);
 
   return (
     <Card>
@@ -389,6 +403,22 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
             </option>
           ))}
         </SelectField>
+        {external && (
+          <>
+            <AnnouncementProgress slug={slug} />
+            <TextareaField
+              label="Recipients"
+              required
+              rows={8}
+              value={listText}
+              onChange={(e) => setListText(e.target.value)}
+              error={errors.recipients}
+              hint={`One person per line: "email,name" (CSV, or rows pasted from a spreadsheet). The name fills {{.Name}}; without one, "colleague" is used. ${recipients.length} ${recipients.length === 1 ? "address" : "addresses"} read.`}
+              className={monoTextarea}
+              placeholder={"ada@uni.edu.tr,Prof. Dr. Ada Lovelace\nalan@uni.edu.tr,Dr. Alan Turing"}
+            />
+          </>
+        )}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_16rem]">
           <div className="min-w-0 space-y-4">
             <Field ref={subjectRef} label="Subject" required value={subject} onChange={(e) => set("subject", e.target.value)} onFocus={() => setFocus("subject")} error={errors.subject} />
@@ -410,8 +440,9 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
 
         {checked && (
           <div className="rounded-lg border border-line bg-paper/60 p-3 text-sm" aria-live="polite">
+            {external && <ExternalSummary result={checked} />}
             {checked.recipients === 0 ? (
-              <p>Nobody is in this audience right now.</p>
+              <p>{external ? "Nobody left to send to." : "Nobody is in this audience right now."}</p>
             ) : (
               <>
                 <p>
@@ -455,8 +486,56 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
           <strong>{subject}</strong> will be emailed to {checked?.recipients ?? 0} {checked?.recipients === 1 ? "person" : "people"} ({audienceInfo?.label.toLowerCase()}). This cannot be
           undone.
         </p>
+        {external && <p className="mt-2 text-sm text-muted">The emails go out gradually under the server's daily limit; follow the progress on this page.</p>}
       </ConfirmDialog>
     </Card>
+  );
+}
+
+function ExternalSummary({ result }: { result: BulkResult }) {
+  const notes: string[] = [];
+  if (result.skippedAlreadySent) notes.push(`${result.skippedAlreadySent} already received this conference's announcement`);
+  if (result.skippedSuppressed) notes.push(`${result.skippedSuppressed} unsubscribed or bounced earlier`);
+  const invalid = result.invalid ?? [];
+  if (!notes.length && !invalid.length) return null;
+  return (
+    <div className="mb-2 space-y-1 text-muted">
+      {notes.length > 0 && <p>Skipped: {notes.join("; ")}.</p>}
+      {invalid.length > 0 && (
+        <p>
+          Not valid email addresses ({invalid.length}, left out): <span className="break-all">{invalid.slice(0, 20).join(", ")}{invalid.length > 20 ? ", …" : ""}</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AnnouncementProgress({ slug }: { slug: string }) {
+  const q = useQuery(announcementQuery(slug));
+  if (!q.data) return null;
+  const s = q.data;
+  const total = s.waiting + s.sending + s.sent + s.failed;
+  return (
+    <div className="rounded-lg border border-line bg-paper/60 p-3 text-sm" aria-live="polite">
+      {total > 0 ? (
+        <p>
+          Announcements of this conference: <strong className="tabular-nums">{s.sent}</strong> sent, <span className="tabular-nums">{s.waiting + s.sending}</span> waiting
+          {s.failed > 0 && (
+            <>
+              , <span className="tabular-nums text-danger">{s.failed}</span> not delivered
+            </>
+          )}
+          .
+        </p>
+      ) : (
+        <p>No announcements sent yet.</p>
+      )}
+      <p className="text-muted">
+        {s.dailyLimit > 0
+          ? `Server limit: ${s.dailyLimit} announcements a day (${s.perMinute} a minute); ${s.sentToday} handed out today (UTC).`
+          : "Announcements are paused on this server (daily limit is 0)."}
+      </p>
+    </div>
   );
 }
 
@@ -487,7 +566,7 @@ function LogTab({ slug }: { slug: string }) {
   const debouncedSearch = useDebounced(search.trim(), 350);
   const templates = useQuery(templatesQuery(slug));
   const names = useMemo(() => new Map((templates.data ?? []).map((t) => [t.key, t.name])), [templates.data]);
-  const templateName = (k: string) => names.get(k) ?? (k === "bulk" ? "Bulk email" : k);
+  const templateName = (k: string) => names.get(k) ?? (k === "bulk" ? "Bulk email" : k === "announcement" ? "Announcement" : k);
 
   const filter = { status, templateKey, search: debouncedSearch, offset };
   const q = useQuery(logQuery(slug, filter));
@@ -521,6 +600,8 @@ function LogTab({ slug }: { slug: string }) {
         </Select>
         <Select aria-label="Filter by template" value={templateKey} onChange={(e) => resetPage(setTemplateKey)(e.target.value)} className="md:w-60">
           <option value="">All templates</option>
+          <option value="bulk">Bulk email</option>
+          <option value="announcement">Announcement</option>
           {(templates.data ?? []).map((t) => (
             <option key={t.key} value={t.key}>
               {t.name}

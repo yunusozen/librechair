@@ -76,7 +76,62 @@ export const AUDIENCES: { value: MailAudience; label: string; hint: string }[] =
   { value: "presenters", label: "Presenting authors", hint: "Authors marked as presenting an accepted paper." },
   { value: "pc_members", label: "Program committee", hint: "Every member of the program committee." },
   { value: "pending_reviewers", label: "Reviewers with pending reviews", hint: "PC members who still have unsubmitted reviews." },
+  {
+    value: "external_list",
+    label: "External mailing list (announcement)",
+    hint: "Paste a list of addresses, e.g. to announce the call for papers. Sent slowly under the server's daily limit, with an unsubscribe link.",
+  },
 ];
+
+export interface ExternalRecipient {
+  email: string;
+  name?: string;
+}
+
+/** Parses pasted CSV / spreadsheet rows: "email,name", "name,email", "email;name", tab-separated, or a
+ * bare address per line. A header row and blank lines are ignored. */
+export function parseRecipients(text: string): ExternalRecipient[] {
+  const out: ExternalRecipient[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    const cells = splitRow(line);
+    const i = cells.findIndex((c) => c.includes("@"));
+    if (i < 0) continue; // header or junk
+    const email = cells[i];
+    const name = cells.filter((_, j) => j !== i).join(" ").replace(/\s+/g, " ").trim();
+    out.push(name ? { email, name } : { email });
+  }
+  return out;
+}
+
+function splitRow(line: string): string[] {
+  const sep = line.includes("\t") ? "\t" : line.includes(";") && !line.includes(",") ? ";" : ",";
+  const cells: string[] = [];
+  let cur = "";
+  let quoted = false;
+  for (let k = 0; k < line.length; k++) {
+    const ch = line[k];
+    if (ch === '"') {
+      if (quoted && line[k + 1] === '"') {
+        cur += '"';
+        k++;
+      } else quoted = !quoted;
+    } else if (ch === sep && !quoted) {
+      cells.push(cur.trim());
+      cur = "";
+    } else cur += ch;
+  }
+  cells.push(cur.trim());
+  return cells;
+}
+
+export const announcementQuery = (slug: string) =>
+  queryOptions({
+    queryKey: [...mailKeys.all(slug), "announcements"],
+    queryFn: () => call(client.GET("/api/conferences/{slug}/emails/announcements", { params: { path: { slug } } })),
+    refetchInterval: 30_000,
+  });
 
 export const BULK_PLACEHOLDERS = [
   { token: "{{.Name}}", description: "Recipient's full name" },

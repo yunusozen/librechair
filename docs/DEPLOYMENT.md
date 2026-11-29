@@ -132,6 +132,21 @@ This uses HTTPS (port 443), so it also works on hosts that block outbound SMTP p
 for example, blocks ports 25 and 465 on new servers. Cloudflare's SMTP endpoint (`smtp.mx.cloudflare.net`,
 port 465, user `api_token`) works too where port 465 is open.
 
+### Announcements and sending limits
+
+Chairs can send an announcement (e.g. a call for papers) to a pasted mailing list (**Emails → Send
+email → External mailing list**). These emails are not sent at once: a dispatcher in the worker hands
+`MAIL_ANNOUNCE_PER_MINUTE` of them (default 2) to delivery every minute, and at most
+`MAIL_ANNOUNCE_DAILY_LIMIT` (default 100, `0` pauses announcements) per UTC day across all
+conferences. Keep the daily limit well below your provider's quota, so account and conference emails
+(which are never throttled) still go out. Start low with a new sending domain and raise the limit over
+a few days; change the values in `.env` and restart the `worker` service.
+
+Each announcement carries an unsubscribe link and `List-Unsubscribe` headers (one-click, RFC 8058;
+needs an `https://` `SITE_URL`). Unsubscribed and permanently bounced addresses are kept in the
+`email_suppressions` table and never receive announcements again; a list sent twice to the same
+conference skips addresses that already got it.
+
 ## AI reviewer assistance
 
 With `ANTHROPIC_API_KEY` set, chairs can turn on AI assistance per conference (Settings → AI

@@ -1779,6 +1779,15 @@ paths:
 
         {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}.
         dryRun=true only counts and samples.
+
+        audience=external_list sends an announcement (e.g. call for papers) to
+        the given recipients: addresses
+
+        that unsubscribed or bounced, and addresses this conference already
+        announced to, are skipped; every
+
+        email carries an unsubscribe link; delivery is throttled under the
+        server's daily announcement limit.
       requestBody:
         required: true
         content:
@@ -1799,6 +1808,12 @@ paths:
                   type: string
                 dryRun:
                   type: boolean
+                recipients:
+                  type: array
+                  description: Only for audience=external_list.
+                  maxItems: 5000
+                  items:
+                    $ref: "#/components/schemas/MailExternalRecipient"
       responses:
         "200":
           description: Result
@@ -1820,7 +1835,53 @@ paths:
                       type: string
                   sent:
                     type: boolean
+                  skippedSuppressed:
+                    type: integer
+                    description: "external_list: unsubscribed or bounced addresses left out"
+                  skippedAlreadySent:
+                    type: integer
+                    description: "external_list: addresses this conference already announced to"
+                  invalid:
+                    type: array
+                    description: "external_list: addresses that are not valid email addresses (left
+                      out)"
+                    items:
+                      type: string
         "422":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/emails/announcements:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: getAnnouncementStatus
+      tags:
+        - email
+      summary: Progress of this conference's announcements and the server's sending
+        limits.
+      responses:
+        "200":
+          description: Status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailAnnouncementStatus"
+  /api/unsubscribe/{token}:
+    parameters:
+      - name: token
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: unsubscribe
+      tags:
+        - email
+      summary: Stop announcements to the address the unsubscribe link was sent to
+        (public, idempotent).
+      responses:
+        "204":
+          description: Unsubscribed
+        "404":
           $ref: "#/components/responses/Error"
   /api/conferences/{slug}/emails:
     parameters:
@@ -4476,12 +4537,55 @@ components:
         - presenters
         - pc_members
         - pending_reviewers
+        - external_list
       description: >
         Authors = submitter and all listed authors of non-withdrawn submissions
         (de-duplicated).
 
         presenters = presenting authors of accepted papers. pending_reviewers =
         PC members with unsubmitted reviews.
+
+        external_list = the recipients given in the request (announcements such
+        as a call for papers).
+    MailExternalRecipient:
+      type: object
+      required:
+        - email
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+          description: Used for {{.Name}}, e.g. "Prof. Dr. Ada Lovelace"
+    MailAnnouncementStatus:
+      type: object
+      required:
+        - waiting
+        - sending
+        - sent
+        - failed
+        - sentToday
+        - dailyLimit
+        - perMinute
+      properties:
+        waiting:
+          type: integer
+          description: Queued
+          not yet handed to the mail provider: null
+        sending:
+          type: integer
+        sent:
+          type: integer
+        failed:
+          type: integer
+        sentToday:
+          type: integer
+          description: Announcements dispatched today (UTC), all conferences
+        dailyLimit:
+          type: integer
+          description: 0 means announcements are paused
+        perMinute:
+          type: integer
     MailPlaceholder:
       type: object
       required:
