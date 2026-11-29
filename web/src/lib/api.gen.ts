@@ -744,6 +744,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conferences/{slug}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Decision state of every non-withdrawn submission (chairs). Join with the review overview for scores. */
+        get: operations["chairListDecisions"];
+        /**
+         * Record decisions (no email yet). decision=submitted clears a decision. Withdrawn papers are rejected with 409.
+         *     Changing a decision after authors were notified is allowed; the row then shows changedSinceNotified.
+         */
+        put: operations["chairSetDecisions"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/decisions/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email the decision to the authors of the given decided submissions (accepted/rejected) and make the decision
+         *     visible to them. Accepted papers also get their acceptance letter (document module). Re-notifying is allowed.
+         */
+        post: operations["chairNotifyDecisions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/presented": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark accepted papers as presented (or not) after the conference. Only accepted papers (409 otherwise). */
+        post: operations["chairMarkPresented"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/reviews": {
         parameters: {
             query?: never;
@@ -939,6 +1003,30 @@ export interface paths {
         get: operations["listDiscussion"];
         put?: never;
         post: operations["postDiscussionComment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/submissions/{submissionId}/reviews-for-authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Submitted reviews as the authors see them: reviewer label, scores and comments to authors only (never
+         *     confidential comments or reviewer identities). Authors get them only after the decision was notified and
+         *     when the conference setting "authors see reviews" is on (otherwise an empty list). Chairs always get them.
+         *     Others get 404.
+         */
+        get: operations["getReviewsForAuthors"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1176,6 +1264,369 @@ export interface paths {
         put?: never;
         /** Queue a fresh analysis of the current paper version. */
         post: operations["chairRerunAnalysis"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/email-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Every conference-scoped email template with its default text, override (if any) and placeholders. */
+        get: operations["listEmailTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/email-templates/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Save an override. Validated by rendering with sample data (422 on fields subject/body with the template error). */
+        put: operations["saveEmailTemplate"];
+        post?: never;
+        /** Remove the override (back to the default text). */
+        delete: operations["resetEmailTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/email-templates/{key}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render the given (unsaved) subject/body with sample data. */
+        post: operations["previewEmailTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/emails/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Email an audience. Each recipient gets an individual email (no visible recipient list). Placeholders:
+         *     {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
+         */
+        post: operations["sendBulkEmail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Email log, newest first. */
+        get: operations["listConferenceEmails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/emails/{emailId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                emailId: string;
+            };
+            cookie?: never;
+        };
+        get: operations["getConferenceEmail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/document-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Both templates (acceptance_letter, certificate); defaults are returned when the chair has not saved one. */
+        get: operations["listDocumentTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/document-templates/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Save the template. Validated by rendering with sample data (422 on field html with the template error). */
+        put: operations["saveDocumentTemplate"];
+        post?: never;
+        /** Back to the built-in default (uploaded images are kept). */
+        delete: operations["resetDocumentTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/document-templates/{kind}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Render the given (unsaved) template with sample data and return the PDF. */
+        post: operations["previewDocumentTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/document-templates/{kind}/assets/{asset}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+                asset: components["parameters"]["Asset"];
+            };
+            cookie?: never;
+        };
+        /** The uploaded image (chairs). */
+        get: operations["getDocumentAsset"];
+        /** Upload a PNG or JPEG (max 5 MB). background = full-page letterhead/frame; signature = signature image. */
+        put: operations["uploadDocumentAsset"];
+        post?: never;
+        delete: operations["deleteDocumentAsset"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Issued documents of the conference (chairs), newest first. */
+        get: operations["listIssuedDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/documents/acceptance-letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * (Re)issue acceptance letters for accepted papers (all accepted when submissionIds is empty). One letter per
+         *     paper addressed to all authors; re-issuing revokes the previous letter. sendEmail emails it (PDF attached and
+         *     link) to the submitter and corresponding authors. Letters are also issued automatically when an acceptance
+         *     is notified.
+         */
+        post: operations["issueAcceptanceLetters"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/documents/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * (Re)issue participation certificates for papers marked as presented (all presented when submissionIds is
+         *     empty). One certificate per recipient: presenting authors or all authors, per the conference setting.
+         *     Re-issuing revokes the previous certificate of the same author. sendEmail emails each recipient.
+         */
+        post: operations["issueCertificates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke (chairs). The public link then shows the document as revoked and no longer serves the PDF. */
+        post: operations["revokeDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/documents/{documentId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email the document again (chairs). 409 if revoked. */
+        post: operations["resendDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/submissions/{submissionId}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        /** Non-revoked documents of a submission for its authors (and chairs). Others get 404. */
+        get: operations["listSubmissionDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/documents/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["Token"];
+            };
+            cookie?: never;
+        };
+        /** Public verification data for the token (no sign-in). */
+        get: operations["verifyDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/documents/{token}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["Token"];
+            };
+            cookie?: never;
+        };
+        /** The PDF (no sign-in). 410 when revoked. Counts downloads. */
+        get: operations["downloadPublicDocument"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1565,6 +2016,27 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        SubDecisionRow: {
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            trackName?: string | null;
+            authorNames: string;
+            /** @description Authors marked as presenting (comma-separated) */
+            presenterNames: string;
+            status: components["schemas"]["SubStatus"];
+            decisionNote: string;
+            /** Format: date-time */
+            decidedAt?: string | null;
+            /** Format: date-time */
+            notifiedAt?: string | null;
+            changedSinceNotified: boolean;
+            presented: boolean;
+            /** Format: date-time */
+            presentedAt?: string | null;
+            hasCameraReady: boolean;
+        };
         SubPermissions: {
             canEdit: boolean;
             canUploadPaper: boolean;
@@ -1595,6 +2067,14 @@ export interface components {
             status: components["schemas"]["SubStatus"];
             /** @description Shown to authors once a decision is made */
             decisionNote: string;
+            /**
+             * Format: date-time
+             * @description When the authors were told the decision. Until then authors (non-chairs) see status "submitted"
+             *     and an empty decisionNote even if the chairs already recorded a decision.
+             */
+            decisionNotifiedAt?: string | null;
+            /** @description Marked as presented at the conference */
+            presented?: boolean;
             /** @description All versions, newest first within each kind */
             files: components["schemas"]["SubFile"][];
             permissions: components["schemas"]["SubPermissions"];
@@ -1777,6 +2257,14 @@ export interface components {
             weaknesses: string;
             commentsToAuthors: string;
             confidentialComments: string;
+        };
+        RevAuthorReview: components["schemas"]["RevScores"] & {
+            /** @description "Reviewer 1", "Reviewer 2"... */
+            reviewerLabel: string;
+            summary: string;
+            strengths: string;
+            weaknesses: string;
+            commentsToAuthors: string;
         };
         RevComment: {
             /** Format: uuid */
@@ -1993,6 +2481,140 @@ export interface components {
             /** Format: date-time */
             completedAt?: string | null;
         };
+        /**
+         * @description Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
+         *     presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+         * @enum {string}
+         */
+        MailAudience: "all_authors" | "accepted_authors" | "rejected_authors" | "undecided_authors" | "presenters" | "pc_members" | "pending_reviewers";
+        MailPlaceholder: {
+            /** @description As written in the template, e.g. {{.Title}} */
+            name: string;
+            description: string;
+        };
+        MailTemplateInput: {
+            subject: string;
+            body: string;
+        };
+        MailTemplate: {
+            key: string;
+            /** @description Human name, e.g. "Submission received" */
+            name: string;
+            /** @description When the email is sent */
+            description: string;
+            /** @description Who receives it, e.g. "Submitter and corresponding authors" */
+            recipients: string;
+            /** @description Effective subject (override or default) */
+            subject: string;
+            body: string;
+            defaultSubject: string;
+            defaultBody: string;
+            overridden: boolean;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            placeholders: components["schemas"]["MailPlaceholder"][];
+        };
+        MailRendered: {
+            subject: string;
+            body: string;
+        };
+        MailLogItem: {
+            /** Format: uuid */
+            id: string;
+            templateKey: string;
+            to: string[];
+            subject: string;
+            /** @enum {string} */
+            status: "queued" | "sent" | "failed";
+            error: string;
+            /** Format: uuid */
+            submissionId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            sentAt?: string | null;
+        };
+        MailLogDetail: components["schemas"]["MailLogItem"] & {
+            cc: string[];
+            body: string;
+            attachmentCount: number;
+        };
+        /** @enum {string} */
+        DocKind: "acceptance_letter" | "certificate";
+        DocPlaceholder: {
+            name: string;
+            description: string;
+        };
+        DocTemplateInput: {
+            /** @description Body HTML with template tags */
+            html: string;
+            css: string;
+            landscape: boolean;
+            signerName: string;
+            signerTitle: string;
+        };
+        DocTemplate: components["schemas"]["DocTemplateInput"] & {
+            kind: components["schemas"]["DocKind"];
+            /** @description No saved template; showing the built-in one */
+            isDefault: boolean;
+            hasBackground: boolean;
+            hasSignature: boolean;
+            /** Format: date-time */
+            updatedAt?: string | null;
+            placeholders: components["schemas"]["DocPlaceholder"][];
+        };
+        DocIssueInput: {
+            submissionIds: string[];
+            sendEmail: boolean;
+        };
+        DocIssueResult: {
+            issued: number;
+            emailed: number;
+            skipped: {
+                /** Format: uuid */
+                submissionId: string;
+                number: number;
+                reason: string;
+            }[];
+        };
+        DocIssued: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["DocKind"];
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            recipientName: string;
+            recipientEmail: string;
+            /** Format: date-time */
+            issuedAt: string;
+            /** Format: date-time */
+            emailedAt?: string | null;
+            downloadCount: number;
+            revoked: boolean;
+            /** @description Absolute URL of the PDF (/api/public/documents/TOKEN/pdf) */
+            publicUrl: string;
+            /** @description Absolute URL of the verification page (SITE_URL/verify/TOKEN) */
+            verifyUrl: string;
+        };
+        DocVerification: {
+            /** @description Exists and not revoked */
+            valid: boolean;
+            revoked: boolean;
+            kind: components["schemas"]["DocKind"];
+            recipientName: string;
+            conferenceName: string;
+            conferenceAcronym: string;
+            conferenceDates?: string | null;
+            conferenceLocation?: string | null;
+            paperTitle: string;
+            paperNumber: number;
+            /** Format: date-time */
+            issuedAt: string;
+            /** @description Null when revoked */
+            pdfUrl?: string | null;
+        };
     };
     responses: {
         /** @description Error */
@@ -2012,6 +2634,9 @@ export interface components {
         Token: string;
         SubmissionId: string;
         AssignmentId: string;
+        Kind: components["schemas"]["DocKind"];
+        Asset: "background" | "signature";
+        DocumentId: string;
     };
     requestBodies: never;
     headers: never;
@@ -3130,6 +3755,129 @@ export interface operations {
             404: components["responses"]["Error"];
         };
     };
+    chairListDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubDecisionRow"][];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    chairSetDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    items: {
+                        /** Format: uuid */
+                        submissionId: string;
+                        /** @enum {string} */
+                        decision: "accepted" | "rejected" | "submitted";
+                        /** @description Personal note to the authors */
+                        note: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description Updated rows */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubDecisionRow"][];
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    chairNotifyDecisions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    submissionIds: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        notified: number;
+                        /** @description Undecided or withdrawn submissions in the list */
+                        skipped: number;
+                    };
+                };
+            };
+        };
+    };
+    chairMarkPresented: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    submissionIds: string[];
+                    presented: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated count */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        updated: number;
+                    };
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
     listMyReviewAssignments: {
         parameters: {
             query?: never;
@@ -3414,6 +4162,29 @@ export interface operations {
             };
             403: components["responses"]["Error"];
             422: components["responses"]["Error"];
+        };
+    };
+    getReviewsForAuthors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviews */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevAuthorReview"][];
+                };
+            };
+            404: components["responses"]["Error"];
         };
     };
     chairReviewOverview: {
@@ -3749,6 +4520,568 @@ export interface operations {
                 content?: never;
             };
             409: components["responses"]["Error"];
+        };
+    };
+    listEmailTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplate"][];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    saveEmailTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailTemplate"];
+                };
+            };
+            404: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    resetEmailTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reset */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    previewEmailTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Rendered */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailRendered"];
+                };
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    sendBulkEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    audience: components["schemas"]["MailAudience"];
+                    subject: string;
+                    body: string;
+                    dryRun: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        recipients: number;
+                        /** @description Up to 10 recipient addresses */
+                        sample: string[];
+                        sent: boolean;
+                    };
+                };
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    listConferenceEmails: {
+        parameters: {
+            query?: {
+                templateKey?: string;
+                status?: "queued" | "sent" | "failed";
+                /** @description Matches recipient or subject */
+                search?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["MailLogItem"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    getConferenceEmail: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                emailId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Email */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailLogDetail"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    listDocumentTemplates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocTemplate"][];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    saveDocumentTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocTemplate"];
+                };
+            };
+            422: components["responses"]["Error"];
+        };
+    };
+    resetDocumentTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reset */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    previewDocumentTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            422: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getDocumentAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+                asset: components["parameters"]["Asset"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    uploadDocumentAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+                asset: components["parameters"]["Asset"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    deleteDocumentAsset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                kind: components["parameters"]["Kind"];
+                asset: components["parameters"]["Asset"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listIssuedDocuments: {
+        parameters: {
+            query?: {
+                kind?: components["schemas"]["DocKind"];
+            };
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocIssued"][];
+                };
+            };
+        };
+    };
+    issueAcceptanceLetters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocIssueInput"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocIssueResult"];
+                };
+            };
+            503: components["responses"]["Error"];
+        };
+    };
+    issueCertificates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocIssueInput"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocIssueResult"];
+                };
+            };
+            503: components["responses"]["Error"];
+        };
+    };
+    revokeDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    resendDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                documentId: components["parameters"]["DocumentId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    listSubmissionDocuments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocIssued"][];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    verifyDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["Token"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verification */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocVerification"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    downloadPublicDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: components["parameters"]["Token"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PDF */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            404: components["responses"]["Error"];
+            410: components["responses"]["Error"];
         };
     };
 }

@@ -273,7 +273,7 @@ func TestCreateSuccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d1.Number != 1 || d1.Title != "Learning to Review Papers" || d1.Status != submission.Submitted || d1.ConferenceAcronym != "ICAI 2027" {
+	if d1.Number != 1 || d1.Title != "Learning to Review Papers" || d1.Status != submission.SubStatusSubmitted || d1.ConferenceAcronym != "ICAI 2027" {
 		t.Fatalf("detail: %+v", d1)
 	}
 	if strings.Join(d1.Keywords, "|") != "reviewing|AI" || d1.Track == nil || d1.Track.Name != "Main" || len(d1.Topics) != 1 {
@@ -415,7 +415,7 @@ func TestAccess(t *testing.T) {
 			t.Fatalf("chair withdraw: %v", err)
 		}
 	}
-	st := submission.Withdrawn
+	st := submission.SubStatusWithdrawn
 	if list, err := e.svc.ChairList(e.chairCtx, c.slug, &st); err != nil || len(list) != 0 {
 		t.Fatalf("status filter: %+v %v", list, err)
 	}
@@ -481,7 +481,7 @@ func TestEditAndWithdraw(t *testing.T) {
 		t.Fatalf("permissions after deadline: %+v", got.Permissions)
 	}
 	w, err := e.svc.Withdraw(ctx, d.Id)
-	if err != nil || w.Status != submission.Withdrawn || w.Permissions.CanWithdraw {
+	if err != nil || w.Status != submission.SubStatusWithdrawn || w.Permissions.CanWithdraw {
 		t.Fatalf("withdraw: %+v %v", w, err)
 	}
 	ev := e.lastEvent("submission.withdrawn")

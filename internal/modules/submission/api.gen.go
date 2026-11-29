@@ -73,22 +73,43 @@ func (e SubSettingsBlindReview) Valid() bool {
 
 // Defines values for SubStatus.
 const (
-	Accepted  SubStatus = "accepted"
-	Rejected  SubStatus = "rejected"
-	Submitted SubStatus = "submitted"
-	Withdrawn SubStatus = "withdrawn"
+	SubStatusAccepted  SubStatus = "accepted"
+	SubStatusRejected  SubStatus = "rejected"
+	SubStatusSubmitted SubStatus = "submitted"
+	SubStatusWithdrawn SubStatus = "withdrawn"
 )
 
 // Valid indicates whether the value is a known member of the SubStatus enum.
 func (e SubStatus) Valid() bool {
 	switch e {
-	case Accepted:
+	case SubStatusAccepted:
 		return true
-	case Rejected:
+	case SubStatusRejected:
 		return true
-	case Submitted:
+	case SubStatusSubmitted:
 		return true
-	case Withdrawn:
+	case SubStatusWithdrawn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChairSetDecisionsJSONBodyItemsDecision.
+const (
+	ChairSetDecisionsJSONBodyItemsDecisionAccepted  ChairSetDecisionsJSONBodyItemsDecision = "accepted"
+	ChairSetDecisionsJSONBodyItemsDecisionRejected  ChairSetDecisionsJSONBodyItemsDecision = "rejected"
+	ChairSetDecisionsJSONBodyItemsDecisionSubmitted ChairSetDecisionsJSONBodyItemsDecision = "submitted"
+)
+
+// Valid indicates whether the value is a known member of the ChairSetDecisionsJSONBodyItemsDecision enum.
+func (e ChairSetDecisionsJSONBodyItemsDecision) Valid() bool {
+	switch e {
+	case ChairSetDecisionsJSONBodyItemsDecisionAccepted:
+		return true
+	case ChairSetDecisionsJSONBodyItemsDecisionRejected:
+		return true
+	case ChairSetDecisionsJSONBodyItemsDecisionSubmitted:
 		return true
 	default:
 		return false
@@ -131,6 +152,26 @@ type SubAuthorInput struct {
 	LastName        string `json:"lastName"`
 }
 
+// SubDecisionRow defines model for SubDecisionRow.
+type SubDecisionRow struct {
+	AuthorNames          string     `json:"authorNames"`
+	ChangedSinceNotified bool       `json:"changedSinceNotified"`
+	DecidedAt            *time.Time `json:"decidedAt"`
+	DecisionNote         string     `json:"decisionNote"`
+	HasCameraReady       bool       `json:"hasCameraReady"`
+	NotifiedAt           *time.Time `json:"notifiedAt"`
+	Number               int        `json:"number"`
+	Presented            bool       `json:"presented"`
+	PresentedAt          *time.Time `json:"presentedAt"`
+
+	// PresenterNames Authors marked as presenting (comma-separated)
+	PresenterNames string             `json:"presenterNames"`
+	Status         SubStatus          `json:"status"`
+	SubmissionId   openapi_types.UUID `json:"submissionId"`
+	Title          string             `json:"title"`
+	TrackName      *string            `json:"trackName"`
+}
+
 // SubDetail defines model for SubDetail.
 type SubDetail struct {
 	Abstract            string               `json:"abstract"`
@@ -147,22 +188,29 @@ type SubDetail struct {
 	// DecisionNote Shown to authors once a decision is made
 	DecisionNote string `json:"decisionNote"`
 
+	// DecisionNotifiedAt When the authors were told the decision. Until then authors (non-chairs) see status "submitted"
+	// and an empty decisionNote even if the chairs already recorded a decision.
+	DecisionNotifiedAt *time.Time `json:"decisionNotifiedAt"`
+
 	// Files All versions, newest first within each kind
-	Files              []SubFile          `json:"files"`
-	Id                 openapi_types.UUID `json:"id"`
-	Keywords           []string           `json:"keywords"`
-	MaxUploadMb        int                `json:"maxUploadMb"`
-	Number             int                `json:"number"`
-	Permissions        SubPermissions     `json:"permissions"`
-	Status             SubStatus          `json:"status"`
-	SubmissionDeadline *time.Time         `json:"submissionDeadline"`
-	Timezone           string             `json:"timezone"`
-	Title              string             `json:"title"`
-	Topics             []SubNamed         `json:"topics"`
-	Track              *SubNamed          `json:"track"`
-	UpdatedAt          time.Time          `json:"updatedAt"`
-	ViewerIsAuthor     bool               `json:"viewerIsAuthor"`
-	ViewerIsChair      bool               `json:"viewerIsChair"`
+	Files       []SubFile          `json:"files"`
+	Id          openapi_types.UUID `json:"id"`
+	Keywords    []string           `json:"keywords"`
+	MaxUploadMb int                `json:"maxUploadMb"`
+	Number      int                `json:"number"`
+	Permissions SubPermissions     `json:"permissions"`
+
+	// Presented Marked as presented at the conference
+	Presented          *bool      `json:"presented,omitempty"`
+	Status             SubStatus  `json:"status"`
+	SubmissionDeadline *time.Time `json:"submissionDeadline"`
+	Timezone           string     `json:"timezone"`
+	Title              string     `json:"title"`
+	Topics             []SubNamed `json:"topics"`
+	Track              *SubNamed  `json:"track"`
+	UpdatedAt          time.Time  `json:"updatedAt"`
+	ViewerIsAuthor     bool       `json:"viewerIsAuthor"`
+	ViewerIsChair      bool       `json:"viewerIsChair"`
 }
 
 // SubDetailBlindReview defines model for SubDetail.BlindReview.
@@ -257,6 +305,31 @@ type SubmissionId = openapi_types.UUID
 // Error defines model for Error.
 type Error = ErrorResponse
 
+// ChairSetDecisionsJSONBody defines body for ChairSetDecisions for application/json ContentType.
+type ChairSetDecisionsJSONBody struct {
+	Items []struct {
+		Decision ChairSetDecisionsJSONBodyItemsDecision `json:"decision"`
+
+		// Note Personal note to the authors
+		Note         string             `json:"note"`
+		SubmissionId openapi_types.UUID `json:"submissionId"`
+	} `json:"items"`
+}
+
+// ChairSetDecisionsJSONBodyItemsDecision defines model for ChairSetDecisionsJSONBody.Items.Decision.
+type ChairSetDecisionsJSONBodyItemsDecision string
+
+// ChairNotifyDecisionsJSONBody defines body for ChairNotifyDecisions for application/json ContentType.
+type ChairNotifyDecisionsJSONBody struct {
+	SubmissionIds []openapi_types.UUID `json:"submissionIds"`
+}
+
+// ChairMarkPresentedJSONBody defines body for ChairMarkPresented for application/json ContentType.
+type ChairMarkPresentedJSONBody struct {
+	Presented     bool                 `json:"presented"`
+	SubmissionIds []openapi_types.UUID `json:"submissionIds"`
+}
+
 // ChairListSubmissionsParams defines parameters for ChairListSubmissions.
 type ChairListSubmissionsParams struct {
 	Status *SubStatus `form:"status,omitempty" json:"status,omitempty"`
@@ -275,6 +348,15 @@ type UploadSubmissionFileMultipartBody struct {
 	Kind SubFileKind        `json:"kind"`
 }
 
+// ChairSetDecisionsJSONRequestBody defines body for ChairSetDecisions for application/json ContentType.
+type ChairSetDecisionsJSONRequestBody ChairSetDecisionsJSONBody
+
+// ChairNotifyDecisionsJSONRequestBody defines body for ChairNotifyDecisions for application/json ContentType.
+type ChairNotifyDecisionsJSONRequestBody ChairNotifyDecisionsJSONBody
+
+// ChairMarkPresentedJSONRequestBody defines body for ChairMarkPresented for application/json ContentType.
+type ChairMarkPresentedJSONRequestBody ChairMarkPresentedJSONBody
+
 // CreateSubmissionMultipartRequestBody defines body for CreateSubmission for multipart/form-data ContentType.
 type CreateSubmissionMultipartRequestBody CreateSubmissionMultipartBody
 
@@ -286,6 +368,20 @@ type UploadSubmissionFileMultipartRequestBody UploadSubmissionFileMultipartBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// ChairListDecisions Decision state of every non-withdrawn submission (chairs). Join with the review overview for scores.
+	// (GET /api/conferences/{slug}/decisions)
+	ChairListDecisions(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairSetDecisions Record decisions (no email yet). decision=submitted clears a decision. Withdrawn papers are rejected with 409.
+	// Changing a decision after authors were notified is allowed; the row then shows changedSinceNotified.
+	// (PUT /api/conferences/{slug}/decisions)
+	ChairSetDecisions(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairNotifyDecisions Email the decision to the authors of the given decided submissions (accepted/rejected) and make the decision
+	// visible to them. Accepted papers also get their acceptance letter (document module). Re-notifying is allowed.
+	// (POST /api/conferences/{slug}/decisions/notify)
+	ChairNotifyDecisions(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairMarkPresented Mark accepted papers as presented (or not) after the conference. Only accepted papers (409 otherwise).
+	// (POST /api/conferences/{slug}/presented)
+	ChairMarkPresented(w http.ResponseWriter, r *http.Request, slug Slug)
 	// GetSubmissionSettings What the submission form needs (tracks, topics, limits, deadline, whether it is open).
 	// (GET /api/conferences/{slug}/submission-settings)
 	GetSubmissionSettings(w http.ResponseWriter, r *http.Request, slug Slug)
@@ -320,6 +416,32 @@ type ServerInterface interface {
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
+
+// ChairListDecisions Decision state of every non-withdrawn submission (chairs). Join with the review overview for scores.
+// (GET /api/conferences/{slug}/decisions)
+func (_ Unimplemented) ChairListDecisions(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairSetDecisions Record decisions (no email yet). decision=submitted clears a decision. Withdrawn papers are rejected with 409.
+// Changing a decision after authors were notified is allowed; the row then shows changedSinceNotified.
+// (PUT /api/conferences/{slug}/decisions)
+func (_ Unimplemented) ChairSetDecisions(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairNotifyDecisions Email the decision to the authors of the given decided submissions (accepted/rejected) and make the decision
+// visible to them. Accepted papers also get their acceptance letter (document module). Re-notifying is allowed.
+// (POST /api/conferences/{slug}/decisions/notify)
+func (_ Unimplemented) ChairNotifyDecisions(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairMarkPresented Mark accepted papers as presented (or not) after the conference. Only accepted papers (409 otherwise).
+// (POST /api/conferences/{slug}/presented)
+func (_ Unimplemented) ChairMarkPresented(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
 
 // GetSubmissionSettings What the submission form needs (tracks, topics, limits, deadline, whether it is open).
 // (GET /api/conferences/{slug}/submission-settings)
@@ -385,6 +507,110 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// ChairListDecisions operation middleware
+func (siw *ServerInterfaceWrapper) ChairListDecisions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairListDecisions(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairSetDecisions operation middleware
+func (siw *ServerInterfaceWrapper) ChairSetDecisions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairSetDecisions(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairNotifyDecisions operation middleware
+func (siw *ServerInterfaceWrapper) ChairNotifyDecisions(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairNotifyDecisions(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairMarkPresented operation middleware
+func (siw *ServerInterfaceWrapper) ChairMarkPresented(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairMarkPresented(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetSubmissionSettings operation middleware
 func (siw *ServerInterfaceWrapper) GetSubmissionSettings(w http.ResponseWriter, r *http.Request) {
@@ -773,6 +999,18 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/submissions/{submissionId}/files/{fileId}", wrapper.DownloadSubmissionFile)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/conferences/{slug}/decisions", wrapper.ChairListDecisions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/conferences/{slug}/decisions", wrapper.ChairSetDecisions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/conferences/{slug}/decisions/notify", wrapper.ChairNotifyDecisions)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/conferences/{slug}/presented", wrapper.ChairMarkPresented)
 	})
 
 	return r

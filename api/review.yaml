@@ -213,6 +213,26 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
 
+  /api/submissions/{submissionId}/reviews-for-authors:
+    parameters: [{ $ref: '#/components/parameters/SubmissionId' }]
+    get:
+      operationId: getReviewsForAuthors
+      tags: [reviewer]
+      summary: |
+        Submitted reviews as the authors see them: reviewer label, scores and comments to authors only (never
+        confidential comments or reviewer identities). Authors get them only after the decision was notified and
+        when the conference setting "authors see reviews" is on (otherwise an empty list). Chairs always get them.
+        Others get 404.
+      responses:
+        '200':
+          description: Reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RevAuthorReview' }
+        '404': { $ref: '#/components/responses/Error' }
+
   # ---------------- chair ----------------
   /api/conferences/{slug}/review/overview:
     parameters: [{ $ref: '#/components/parameters/Slug' }]
@@ -614,6 +634,18 @@ components:
             weaknesses: { type: string }
             commentsToAuthors: { type: string }
             confidentialComments: { type: string }
+
+    RevAuthorReview:
+      allOf:
+        - $ref: '#/components/schemas/RevScores'
+        - type: object
+          required: [reviewerLabel, summary, strengths, weaknesses, commentsToAuthors]
+          properties:
+            reviewerLabel: { type: string, description: '"Reviewer 1", "Reviewer 2"...' }
+            summary: { type: string }
+            strengths: { type: string }
+            weaknesses: { type: string }
+            commentsToAuthors: { type: string }
 
     RevComment:
       type: object

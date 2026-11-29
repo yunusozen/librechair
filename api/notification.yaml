@@ -1,0 +1,249 @@
+openapi: 3.0.3
+info:
+  title: LibreChair Notification API
+  version: 0.1.0
+  description: |
+    Conference email management for chairs: per-conference template overrides (Go text/template syntax,
+    e.g. {{.Title}}), bulk email to an audience, and the log of every email the conference sent.
+tags:
+  - name: email
+paths:
+  /api/conferences/{slug}/email-templates:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: listEmailTemplates
+      tags: [email]
+      summary: Every conference-scoped email template with its default text, override (if any) and placeholders.
+      responses:
+        '200':
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/MailTemplate' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/email-templates/{key}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { name: key, in: path, required: true, schema: { type: string } }
+    put:
+      operationId: saveEmailTemplate
+      tags: [email]
+      summary: Save an override. Validated by rendering with sample data (422 on fields subject/body with the template error).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailTemplateInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailTemplate' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: resetEmailTemplate
+      tags: [email]
+      summary: Remove the override (back to the default text).
+      responses:
+        '204': { description: Reset }
+  /api/conferences/{slug}/email-templates/{key}/preview:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { name: key, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: previewEmailTemplate
+      tags: [email]
+      summary: Render the given (unsaved) subject/body with sample data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MailTemplateInput' }
+      responses:
+        '200':
+          description: Rendered
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailRendered' }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/emails/bulk:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: sendBulkEmail
+      tags: [email]
+      summary: |
+        Email an audience. Each recipient gets an individual email (no visible recipient list). Placeholders:
+        {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [audience, subject, body, dryRun]
+              properties:
+                audience: { $ref: '#/components/schemas/MailAudience' }
+                subject: { type: string }
+                body: { type: string }
+                dryRun: { type: boolean }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [recipients, sample, sent]
+                properties:
+                  recipients: { type: integer }
+                  sample:
+                    type: array
+                    description: Up to 10 recipient addresses
+                    items: { type: string }
+                  sent: { type: boolean }
+        '422': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/emails:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: listConferenceEmails
+      tags: [email]
+      summary: Email log, newest first.
+      parameters:
+        - { name: templateKey, in: query, required: false, schema: { type: string } }
+        - { name: status, in: query, required: false, schema: { type: string, enum: [queued, sent, failed] } }
+        - { name: search, in: query, required: false, schema: { type: string }, description: Matches recipient or subject }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200 } }
+        - { name: offset, in: query, required: false, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200':
+          description: Page
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/MailLogItem' }
+                  total: { type: integer }
+  /api/conferences/{slug}/emails/{emailId}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { name: emailId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: getConferenceEmail
+      tags: [email]
+      responses:
+        '200':
+          description: Email
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MailLogDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+
+components:
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+
+    MailAudience:
+      type: string
+      enum: [all_authors, accepted_authors, rejected_authors, undecided_authors, presenters, pc_members, pending_reviewers]
+      description: |
+        Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
+        presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+
+    MailPlaceholder:
+      type: object
+      required: [name, description]
+      properties:
+        name: { type: string, description: 'As written in the template, e.g. {{.Title}}' }
+        description: { type: string }
+
+    MailTemplateInput:
+      type: object
+      required: [subject, body]
+      properties:
+        subject: { type: string }
+        body: { type: string }
+
+    MailTemplate:
+      type: object
+      required: [key, name, description, recipients, subject, body, defaultSubject, defaultBody, overridden, placeholders]
+      properties:
+        key: { type: string }
+        name: { type: string, description: 'Human name, e.g. "Submission received"' }
+        description: { type: string, description: When the email is sent }
+        recipients: { type: string, description: 'Who receives it, e.g. "Submitter and corresponding authors"' }
+        subject: { type: string, description: Effective subject (override or default) }
+        body: { type: string }
+        defaultSubject: { type: string }
+        defaultBody: { type: string }
+        overridden: { type: boolean }
+        updatedAt: { type: string, format: date-time, nullable: true }
+        placeholders:
+          type: array
+          items: { $ref: '#/components/schemas/MailPlaceholder' }
+
+    MailRendered:
+      type: object
+      required: [subject, body]
+      properties:
+        subject: { type: string }
+        body: { type: string }
+
+    MailLogItem:
+      type: object
+      required: [id, templateKey, to, subject, status, error, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        templateKey: { type: string }
+        to:
+          type: array
+          items: { type: string }
+        subject: { type: string }
+        status: { type: string, enum: [queued, sent, failed] }
+        error: { type: string }
+        submissionId: { type: string, format: uuid, nullable: true }
+        createdAt: { type: string, format: date-time }
+        sentAt: { type: string, format: date-time, nullable: true }
+
+    MailLogDetail:
+      allOf:
+        - $ref: '#/components/schemas/MailLogItem'
+        - type: object
+          required: [cc, body, attachmentCount]
+          properties:
+            cc:
+              type: array
+              items: { type: string }
+            body: { type: string }
+            attachmentCount: { type: integer }

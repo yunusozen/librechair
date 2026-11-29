@@ -1,0 +1,378 @@
+openapi: 3.0.3
+info:
+  title: LibreChair Document API
+  version: 0.1.0
+  description: |
+    Acceptance letters and participation certificates rendered to PDF from per-conference HTML templates
+    (Go html/template syntax). Every issued document has an unguessable public token: anyone with the link can
+    download it, and a verification page confirms it is genuine (also reached from the QR code on the PDF).
+tags:
+  - name: templates
+  - name: documents
+  - name: public
+paths:
+  /api/conferences/{slug}/document-templates:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: listDocumentTemplates
+      tags: [templates]
+      summary: Both templates (acceptance_letter, certificate); defaults are returned when the chair has not saved one.
+      responses:
+        '200':
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DocTemplate' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/document-templates/{kind}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/Kind' }
+    put:
+      operationId: saveDocumentTemplate
+      tags: [templates]
+      summary: Save the template. Validated by rendering with sample data (422 on field html with the template error).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocTemplateInput' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocTemplate' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: resetDocumentTemplate
+      tags: [templates]
+      summary: Back to the built-in default (uploaded images are kept).
+      responses:
+        '204': { description: Reset }
+  /api/conferences/{slug}/document-templates/{kind}/preview:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/Kind' }
+    post:
+      operationId: previewDocumentTemplate
+      tags: [templates]
+      summary: Render the given (unsaved) template with sample data and return the PDF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocTemplateInput' }
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/document-templates/{kind}/assets/{asset}:
+    parameters:
+      - { $ref: '#/components/parameters/Slug' }
+      - { $ref: '#/components/parameters/Kind' }
+      - { $ref: '#/components/parameters/Asset' }
+    get:
+      operationId: getDocumentAsset
+      tags: [templates]
+      summary: The uploaded image (chairs).
+      responses:
+        '200':
+          description: Image
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Error' }
+    put:
+      operationId: uploadDocumentAsset
+      tags: [templates]
+      summary: Upload a PNG or JPEG (max 5 MB). background = full-page letterhead/frame; signature = signature image.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        '204': { description: Uploaded }
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+    delete:
+      operationId: deleteDocumentAsset
+      tags: [templates]
+      responses:
+        '204': { description: Removed }
+
+  /api/conferences/{slug}/documents:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: listIssuedDocuments
+      tags: [documents]
+      summary: Issued documents of the conference (chairs), newest first.
+      parameters:
+        - { name: kind, in: query, required: false, schema: { $ref: '#/components/schemas/DocKind' } }
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DocIssued' }
+  /api/conferences/{slug}/documents/acceptance-letters:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: issueAcceptanceLetters
+      tags: [documents]
+      summary: |
+        (Re)issue acceptance letters for accepted papers (all accepted when submissionIds is empty). One letter per
+        paper addressed to all authors; re-issuing revokes the previous letter. sendEmail emails it (PDF attached and
+        link) to the submitter and corresponding authors. Letters are also issued automatically when an acceptance
+        is notified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocIssueInput' }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocIssueResult' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/documents/certificates:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: issueCertificates
+      tags: [documents]
+      summary: |
+        (Re)issue participation certificates for papers marked as presented (all presented when submissionIds is
+        empty). One certificate per recipient: presenting authors or all authors, per the conference setting.
+        Re-issuing revokes the previous certificate of the same author. sendEmail emails each recipient.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DocIssueInput' }
+      responses:
+        '200':
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocIssueResult' }
+        '503': { $ref: '#/components/responses/Error' }
+  /api/documents/{documentId}/revoke:
+    parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+    post:
+      operationId: revokeDocument
+      tags: [documents]
+      summary: Revoke (chairs). The public link then shows the document as revoked and no longer serves the PDF.
+      responses:
+        '204': { description: Revoked }
+  /api/documents/{documentId}/resend:
+    parameters: [{ $ref: '#/components/parameters/DocumentId' }]
+    post:
+      operationId: resendDocument
+      tags: [documents]
+      summary: Email the document again (chairs). 409 if revoked.
+      responses:
+        '204': { description: Queued }
+        '409': { $ref: '#/components/responses/Error' }
+  /api/submissions/{submissionId}/documents:
+    parameters:
+      - { name: submissionId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listSubmissionDocuments
+      tags: [documents]
+      summary: Non-revoked documents of a submission for its authors (and chairs). Others get 404.
+      responses:
+        '200':
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/DocIssued' }
+        '404': { $ref: '#/components/responses/Error' }
+
+  /api/public/documents/{token}:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    get:
+      operationId: verifyDocument
+      tags: [public]
+      summary: Public verification data for the token (no sign-in).
+      responses:
+        '200':
+          description: Verification
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocVerification' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/public/documents/{token}/pdf:
+    parameters: [{ $ref: '#/components/parameters/Token' }]
+    get:
+      operationId: downloadPublicDocument
+      tags: [public]
+      summary: The PDF (no sign-in). 410 when revoked. Counts downloads.
+      responses:
+        '200':
+          description: PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '404': { $ref: '#/components/responses/Error' }
+        '410': { $ref: '#/components/responses/Error' }
+
+components:
+  parameters:
+    Slug:
+      name: slug
+      in: path
+      required: true
+      schema: { type: string }
+    Kind:
+      name: kind
+      in: path
+      required: true
+      schema: { $ref: '#/components/schemas/DocKind' }
+    Asset:
+      name: asset
+      in: path
+      required: true
+      schema: { type: string, enum: [background, signature] }
+    DocumentId:
+      name: documentId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    Token:
+      name: token
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            fields:
+              type: object
+              additionalProperties: { type: string }
+
+    DocKind:
+      type: string
+      enum: [acceptance_letter, certificate]
+
+    DocPlaceholder:
+      type: object
+      required: [name, description]
+      properties:
+        name: { type: string }
+        description: { type: string }
+
+    DocTemplateInput:
+      type: object
+      required: [html, css, landscape, signerName, signerTitle]
+      properties:
+        html: { type: string, description: Body HTML with template tags }
+        css: { type: string }
+        landscape: { type: boolean }
+        signerName: { type: string }
+        signerTitle: { type: string }
+
+    DocTemplate:
+      allOf:
+        - $ref: '#/components/schemas/DocTemplateInput'
+        - type: object
+          required: [kind, isDefault, hasBackground, hasSignature, placeholders]
+          properties:
+            kind: { $ref: '#/components/schemas/DocKind' }
+            isDefault: { type: boolean, description: No saved template; showing the built-in one }
+            hasBackground: { type: boolean }
+            hasSignature: { type: boolean }
+            updatedAt: { type: string, format: date-time, nullable: true }
+            placeholders:
+              type: array
+              items: { $ref: '#/components/schemas/DocPlaceholder' }
+
+    DocIssueInput:
+      type: object
+      required: [submissionIds, sendEmail]
+      properties:
+        submissionIds:
+          type: array
+          items: { type: string, format: uuid }
+        sendEmail: { type: boolean }
+
+    DocIssueResult:
+      type: object
+      required: [issued, emailed, skipped]
+      properties:
+        issued: { type: integer }
+        emailed: { type: integer }
+        skipped:
+          type: array
+          items:
+            type: object
+            required: [submissionId, number, reason]
+            properties:
+              submissionId: { type: string, format: uuid }
+              number: { type: integer }
+              reason: { type: string }
+
+    DocIssued:
+      type: object
+      required: [id, kind, submissionId, number, title, recipientName, recipientEmail, issuedAt, downloadCount, revoked, publicUrl, verifyUrl]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/DocKind' }
+        submissionId: { type: string, format: uuid }
+        number: { type: integer }
+        title: { type: string }
+        recipientName: { type: string }
+        recipientEmail: { type: string }
+        issuedAt: { type: string, format: date-time }
+        emailedAt: { type: string, format: date-time, nullable: true }
+        downloadCount: { type: integer }
+        revoked: { type: boolean }
+        publicUrl: { type: string, description: 'Absolute URL of the PDF (/api/public/documents/TOKEN/pdf)' }
+        verifyUrl: { type: string, description: 'Absolute URL of the verification page (SITE_URL/verify/TOKEN)' }
+
+    DocVerification:
+      type: object
+      required: [valid, revoked, kind, recipientName, conferenceName, conferenceAcronym, paperTitle, paperNumber, issuedAt]
+      properties:
+        valid: { type: boolean, description: Exists and not revoked }
+        revoked: { type: boolean }
+        kind: { $ref: '#/components/schemas/DocKind' }
+        recipientName: { type: string }
+        conferenceName: { type: string }
+        conferenceAcronym: { type: string }
+        conferenceDates: { type: string, nullable: true }
+        conferenceLocation: { type: string, nullable: true }
+        paperTitle: { type: string }
+        paperNumber: { type: integer }
+        issuedAt: { type: string, format: date-time }
+        pdfUrl: { type: string, nullable: true, description: Null when revoked }

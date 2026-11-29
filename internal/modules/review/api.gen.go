@@ -312,6 +312,23 @@ type RevAuthor struct {
 	Name        string `json:"name"`
 }
 
+// RevAuthorReview defines model for RevAuthorReview.
+type RevAuthorReview struct {
+	Clarity           *int   `json:"clarity"`
+	CommentsToAuthors string `json:"commentsToAuthors"`
+	Confidence        *int   `json:"confidence"`
+	Originality       *int   `json:"originality"`
+	OverallScore      *int   `json:"overallScore"`
+	Relevance         *int   `json:"relevance"`
+
+	// ReviewerLabel "Reviewer 1", "Reviewer 2"...
+	ReviewerLabel    string `json:"reviewerLabel"`
+	Strengths        string `json:"strengths"`
+	Summary          string `json:"summary"`
+	TechnicalQuality *int   `json:"technicalQuality"`
+	Weaknesses       string `json:"weaknesses"`
+}
+
 // RevAutoAssignResult defines model for RevAutoAssignResult.
 type RevAutoAssignResult struct {
 	// Created False for a dry run
@@ -774,6 +791,12 @@ type ServerInterface interface {
 	// is in the open or review phase. Saving accepts a pending assignment implicitly.
 	// (PUT /api/review-assignments/{assignmentId}/review)
 	SaveReview(w http.ResponseWriter, r *http.Request, assignmentId AssignmentId)
+	// GetReviewsForAuthors Submitted reviews as the authors see them: reviewer label, scores and comments to authors only (never
+	// confidential comments or reviewer identities). Authors get them only after the decision was notified and
+	// when the conference setting "authors see reviews" is on (otherwise an empty list). Chairs always get them.
+	// Others get 404.
+	// (GET /api/submissions/{submissionId}/reviews-for-authors)
+	GetReviewsForAuthors(w http.ResponseWriter, r *http.Request, submissionId SubmissionId)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -903,6 +926,15 @@ func (_ Unimplemented) RespondToAssignment(w http.ResponseWriter, r *http.Reques
 // is in the open or review phase. Saving accepts a pending assignment implicitly.
 // (PUT /api/review-assignments/{assignmentId}/review)
 func (_ Unimplemented) SaveReview(w http.ResponseWriter, r *http.Request, assignmentId AssignmentId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// GetReviewsForAuthors Submitted reviews as the authors see them: reviewer label, scores and comments to authors only (never
+// confidential comments or reviewer identities). Authors get them only after the decision was notified and
+// when the conference setting "authors see reviews" is on (otherwise an empty list). Chairs always get them.
+// Others get 404.
+// (GET /api/submissions/{submissionId}/reviews-for-authors)
+func (_ Unimplemented) GetReviewsForAuthors(w http.ResponseWriter, r *http.Request, submissionId SubmissionId) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1493,6 +1525,32 @@ func (siw *ServerInterfaceWrapper) SaveReview(w http.ResponseWriter, r *http.Req
 	handler.ServeHTTP(w, r)
 }
 
+// GetReviewsForAuthors operation middleware
+func (siw *ServerInterfaceWrapper) GetReviewsForAuthors(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "submissionId" -------------
+	var submissionId SubmissionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "submissionId", chi.URLParam(r, "submissionId"), &submissionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "submissionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetReviewsForAuthors(w, r, submissionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -1639,6 +1697,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/conferences/{slug}/review/papers/{submissionId}/discussion", wrapper.PostDiscussionComment)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/submissions/{submissionId}/reviews-for-authors", wrapper.GetReviewsForAuthors)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/conferences/{slug}/review/overview", wrapper.ChairReviewOverview)

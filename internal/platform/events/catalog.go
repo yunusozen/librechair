@@ -226,3 +226,23 @@ type ReviewSubmitted struct {
 }
 
 func (ReviewSubmitted) EventType() string { return "review.submitted" }
+
+// --- decisions ---
+
+// DecisionNotified: submission -> notification (decision email incl. reviews when allowed),
+// document (acceptance letter for accepted papers).
+type DecisionNotified struct {
+	SubmissionID   uuid.UUID `json:"submissionId"`
+	ConferenceID   uuid.UUID `json:"conferenceId"`
+	Slug           string    `json:"slug"`
+	ConferenceName string    `json:"conferenceName"`
+	Acronym        string    `json:"acronym"`
+	Number         int       `json:"number"`
+	Title          string    `json:"title"`
+	AuthorNames    string    `json:"authorNames"`
+	Decision       string    `json:"decision"` // accepted | rejected
+	Note           string    `json:"note"`
+	Recipients     []string  `json:"recipients"` // submitter + corresponding authors
+}
+
+func (DecisionNotified) EventType() string { return "submission.decision_notified" }

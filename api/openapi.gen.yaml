@@ -920,6 +920,164 @@ paths:
                 format: binary
         "404":
           $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/decisions:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: chairListDecisions
+      tags:
+        - chair
+      summary: Decision state of every non-withdrawn submission (chairs). Join with
+        the review overview for scores.
+      responses:
+        "200":
+          description: Rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubDecisionRow"
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: chairSetDecisions
+      tags:
+        - chair
+      summary: >
+        Record decisions (no email yet). decision=submitted clears a decision.
+        Withdrawn papers are rejected with 409.
+
+        Changing a decision after authors were notified is allowed; the row then
+        shows changedSinceNotified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - items
+              properties:
+                items:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required:
+                      - submissionId
+                      - decision
+                      - note
+                    properties:
+                      submissionId:
+                        type: string
+                        format: uuid
+                      decision:
+                        type: string
+                        enum:
+                          - accepted
+                          - rejected
+                          - submitted
+                      note:
+                        type: string
+                        description: Personal note to the authors
+                        included in the decision email: null
+      responses:
+        "200":
+          description: Updated rows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubDecisionRow"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/decisions/notify:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: chairNotifyDecisions
+      tags:
+        - chair
+      summary: >
+        Email the decision to the authors of the given decided submissions
+        (accepted/rejected) and make the decision
+
+        visible to them. Accepted papers also get their acceptance letter
+        (document module). Re-notifying is allowed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - submissionIds
+              properties:
+                submissionIds:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - notified
+                  - skipped
+                properties:
+                  notified:
+                    type: integer
+                  skipped:
+                    type: integer
+                    description: Undecided or withdrawn submissions in the list
+  /api/conferences/{slug}/presented:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: chairMarkPresented
+      tags:
+        - chair
+      summary: Mark accepted papers as presented (or not) after the conference. Only
+        accepted papers (409 otherwise).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - submissionIds
+                - presented
+              properties:
+                submissionIds:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: string
+                    format: uuid
+                presented:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated count
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - updated
+                properties:
+                  updated:
+                    type: integer
+        "409":
+          $ref: "#/components/responses/Error"
   /api/me/reviews:
     get:
       operationId: listMyReviewAssignments
@@ -1194,6 +1352,35 @@ paths:
         "403":
           $ref: "#/components/responses/Error"
         "422":
+          $ref: "#/components/responses/Error"
+  /api/submissions/{submissionId}/reviews-for-authors:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionId"
+    get:
+      operationId: getReviewsForAuthors
+      tags:
+        - reviewer
+      summary: >
+        Submitted reviews as the authors see them: reviewer label, scores and
+        comments to authors only (never
+
+        confidential comments or reviewer identities). Authors get them only
+        after the decision was notified and
+
+        when the conference setting "authors see reviews" is on (otherwise an
+        empty list). Chairs always get them.
+
+        Others get 404.
+      responses:
+        "200":
+          description: Reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RevAuthorReview"
+        "404":
           $ref: "#/components/responses/Error"
   /api/conferences/{slug}/review/overview:
     parameters:
@@ -1491,6 +1678,536 @@ paths:
         "202":
           description: Queued
         "409":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/email-templates:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: listEmailTemplates
+      tags:
+        - email
+      summary: Every conference-scoped email template with its default text, override
+        (if any) and placeholders.
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/MailTemplate"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/email-templates/{key}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: saveEmailTemplate
+      tags:
+        - email
+      summary: Save an override. Validated by rendering with sample data (422 on
+        fields subject/body with the template error).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MailTemplateInput"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailTemplate"
+        "404":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: resetEmailTemplate
+      tags:
+        - email
+      summary: Remove the override (back to the default text).
+      responses:
+        "204":
+          description: Reset
+  /api/conferences/{slug}/email-templates/{key}/preview:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - name: key
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: previewEmailTemplate
+      tags:
+        - email
+      summary: Render the given (unsaved) subject/body with sample data.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MailTemplateInput"
+      responses:
+        "200":
+          description: Rendered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailRendered"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/emails/bulk:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: sendBulkEmail
+      tags:
+        - email
+      summary: >
+        Email an audience. Each recipient gets an individual email (no visible
+        recipient list). Placeholders:
+
+        {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}.
+        dryRun=true only counts and samples.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - audience
+                - subject
+                - body
+                - dryRun
+              properties:
+                audience:
+                  $ref: "#/components/schemas/MailAudience"
+                subject:
+                  type: string
+                body:
+                  type: string
+                dryRun:
+                  type: boolean
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - recipients
+                  - sample
+                  - sent
+                properties:
+                  recipients:
+                    type: integer
+                  sample:
+                    type: array
+                    description: Up to 10 recipient addresses
+                    items:
+                      type: string
+                  sent:
+                    type: boolean
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/emails:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: listConferenceEmails
+      tags:
+        - email
+      summary: Email log, newest first.
+      parameters:
+        - name: templateKey
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - queued
+              - sent
+              - failed
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Matches recipient or subject
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: Page
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                  - total
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MailLogItem"
+                  total:
+                    type: integer
+  /api/conferences/{slug}/emails/{emailId}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - name: emailId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getConferenceEmail
+      tags:
+        - email
+      responses:
+        "200":
+          description: Email
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailLogDetail"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/document-templates:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: listDocumentTemplates
+      tags:
+        - templates
+      summary: Both templates (acceptance_letter, certificate); defaults are returned
+        when the chair has not saved one.
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DocTemplate"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/document-templates/{kind}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - $ref: "#/components/parameters/Kind"
+    put:
+      operationId: saveDocumentTemplate
+      tags:
+        - templates
+      summary: Save the template. Validated by rendering with sample data (422 on
+        field html with the template error).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocTemplateInput"
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocTemplate"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: resetDocumentTemplate
+      tags:
+        - templates
+      summary: Back to the built-in default (uploaded images are kept).
+      responses:
+        "204":
+          description: Reset
+  /api/conferences/{slug}/document-templates/{kind}/preview:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - $ref: "#/components/parameters/Kind"
+    post:
+      operationId: previewDocumentTemplate
+      tags:
+        - templates
+      summary: Render the given (unsaved) template with sample data and return the PDF.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocTemplateInput"
+      responses:
+        "200":
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "422":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/document-templates/{kind}/assets/{asset}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - $ref: "#/components/parameters/Kind"
+      - $ref: "#/components/parameters/Asset"
+    get:
+      operationId: getDocumentAsset
+      tags:
+        - templates
+      summary: The uploaded image (chairs).
+      responses:
+        "200":
+          description: Image
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: uploadDocumentAsset
+      tags:
+        - templates
+      summary: Upload a PNG or JPEG (max 5 MB). background = full-page
+        letterhead/frame; signature = signature image.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "204":
+          description: Uploaded
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteDocumentAsset
+      tags:
+        - templates
+      responses:
+        "204":
+          description: Removed
+  /api/conferences/{slug}/documents:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: listIssuedDocuments
+      tags:
+        - documents
+      summary: Issued documents of the conference (chairs), newest first.
+      parameters:
+        - name: kind
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/DocKind"
+      responses:
+        "200":
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DocIssued"
+  /api/conferences/{slug}/documents/acceptance-letters:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: issueAcceptanceLetters
+      tags:
+        - documents
+      summary: >
+        (Re)issue acceptance letters for accepted papers (all accepted when
+        submissionIds is empty). One letter per
+
+        paper addressed to all authors; re-issuing revokes the previous letter.
+        sendEmail emails it (PDF attached and
+
+        link) to the submitter and corresponding authors. Letters are also
+        issued automatically when an acceptance
+
+        is notified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocIssueInput"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocIssueResult"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/documents/certificates:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: issueCertificates
+      tags:
+        - documents
+      summary: >
+        (Re)issue participation certificates for papers marked as presented (all
+        presented when submissionIds is
+
+        empty). One certificate per recipient: presenting authors or all
+        authors, per the conference setting.
+
+        Re-issuing revokes the previous certificate of the same author.
+        sendEmail emails each recipient.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocIssueInput"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocIssueResult"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/documents/{documentId}/revoke:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: revokeDocument
+      tags:
+        - documents
+      summary: Revoke (chairs). The public link then shows the document as revoked and
+        no longer serves the PDF.
+      responses:
+        "204":
+          description: Revoked
+  /api/documents/{documentId}/resend:
+    parameters:
+      - $ref: "#/components/parameters/DocumentId"
+    post:
+      operationId: resendDocument
+      tags:
+        - documents
+      summary: Email the document again (chairs). 409 if revoked.
+      responses:
+        "204":
+          description: Queued
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/submissions/{submissionId}/documents:
+    parameters:
+      - name: submissionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listSubmissionDocuments
+      tags:
+        - documents
+      summary: Non-revoked documents of a submission for its authors (and chairs).
+        Others get 404.
+      responses:
+        "200":
+          description: Documents
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DocIssued"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/public/documents/{token}:
+    parameters:
+      - $ref: "#/components/parameters/Token"
+    get:
+      operationId: verifyDocument
+      tags:
+        - public
+      summary: Public verification data for the token (no sign-in).
+      responses:
+        "200":
+          description: Verification
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocVerification"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/public/documents/{token}/pdf:
+    parameters:
+      - $ref: "#/components/parameters/Token"
+    get:
+      operationId: downloadPublicDocument
+      tags:
+        - public
+      summary: The PDF (no sign-in). 410 when revoked. Counts downloads.
+      responses:
+        "200":
+          description: PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
+        "410":
           $ref: "#/components/responses/Error"
 components:
   schemas:
@@ -2483,6 +3200,57 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SubDecisionRow:
+      type: object
+      required:
+        - submissionId
+        - number
+        - title
+        - authorNames
+        - presenterNames
+        - status
+        - decisionNote
+        - presented
+        - changedSinceNotified
+        - hasCameraReady
+      properties:
+        submissionId:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        title:
+          type: string
+        trackName:
+          type: string
+          nullable: true
+        authorNames:
+          type: string
+        presenterNames:
+          type: string
+          description: Authors marked as presenting (comma-separated)
+        status:
+          $ref: "#/components/schemas/SubStatus"
+        decisionNote:
+          type: string
+        decidedAt:
+          type: string
+          format: date-time
+          nullable: true
+        notifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+        changedSinceNotified:
+          type: boolean
+        presented:
+          type: boolean
+        presentedAt:
+          type: string
+          format: date-time
+          nullable: true
+        hasCameraReady:
+          type: boolean
     SubPermissions:
       type: object
       required:
@@ -2578,6 +3346,19 @@ components:
         decisionNote:
           type: string
           description: Shown to authors once a decision is made
+        decisionNotifiedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >
+            When the authors were told the decision. Until then authors
+            (non-chairs) see status "submitted"
+
+            and an empty decisionNote even if the chairs already recorded a
+            decision.
+        presented:
+          type: boolean
+          description: Marked as presented at the conference
         files:
           type: array
           description: All versions, newest first within each kind
@@ -3066,6 +3847,28 @@ components:
             commentsToAuthors:
               type: string
             confidentialComments:
+              type: string
+    RevAuthorReview:
+      allOf:
+        - $ref: "#/components/schemas/RevScores"
+        - type: object
+          required:
+            - reviewerLabel
+            - summary
+            - strengths
+            - weaknesses
+            - commentsToAuthors
+          properties:
+            reviewerLabel:
+              type: string
+              description: '"Reviewer 1", "Reviewer 2"...'
+            summary:
+              type: string
+            strengths:
+              type: string
+            weaknesses:
+              type: string
+            commentsToAuthors:
               type: string
     RevComment:
       type: object
@@ -3663,6 +4466,350 @@ components:
           type: string
           format: date-time
           nullable: true
+    MailAudience:
+      type: string
+      enum:
+        - all_authors
+        - accepted_authors
+        - rejected_authors
+        - undecided_authors
+        - presenters
+        - pc_members
+        - pending_reviewers
+      description: >
+        Authors = submitter and all listed authors of non-withdrawn submissions
+        (de-duplicated).
+
+        presenters = presenting authors of accepted papers. pending_reviewers =
+        PC members with unsubmitted reviews.
+    MailPlaceholder:
+      type: object
+      required:
+        - name
+        - description
+      properties:
+        name:
+          type: string
+          description: As written in the template, e.g. {{.Title}}
+        description:
+          type: string
+    MailTemplateInput:
+      type: object
+      required:
+        - subject
+        - body
+      properties:
+        subject:
+          type: string
+        body:
+          type: string
+    MailTemplate:
+      type: object
+      required:
+        - key
+        - name
+        - description
+        - recipients
+        - subject
+        - body
+        - defaultSubject
+        - defaultBody
+        - overridden
+        - placeholders
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+          description: Human name, e.g. "Submission received"
+        description:
+          type: string
+          description: When the email is sent
+        recipients:
+          type: string
+          description: Who receives it, e.g. "Submitter and corresponding authors"
+        subject:
+          type: string
+          description: Effective subject (override or default)
+        body:
+          type: string
+        defaultSubject:
+          type: string
+        defaultBody:
+          type: string
+        overridden:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        placeholders:
+          type: array
+          items:
+            $ref: "#/components/schemas/MailPlaceholder"
+    MailRendered:
+      type: object
+      required:
+        - subject
+        - body
+      properties:
+        subject:
+          type: string
+        body:
+          type: string
+    MailLogItem:
+      type: object
+      required:
+        - id
+        - templateKey
+        - to
+        - subject
+        - status
+        - error
+        - createdAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        templateKey:
+          type: string
+        to:
+          type: array
+          items:
+            type: string
+        subject:
+          type: string
+        status:
+          type: string
+          enum:
+            - queued
+            - sent
+            - failed
+        error:
+          type: string
+        submissionId:
+          type: string
+          format: uuid
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        sentAt:
+          type: string
+          format: date-time
+          nullable: true
+    MailLogDetail:
+      allOf:
+        - $ref: "#/components/schemas/MailLogItem"
+        - type: object
+          required:
+            - cc
+            - body
+            - attachmentCount
+          properties:
+            cc:
+              type: array
+              items:
+                type: string
+            body:
+              type: string
+            attachmentCount:
+              type: integer
+    DocKind:
+      type: string
+      enum:
+        - acceptance_letter
+        - certificate
+    DocPlaceholder:
+      type: object
+      required:
+        - name
+        - description
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+    DocTemplateInput:
+      type: object
+      required:
+        - html
+        - css
+        - landscape
+        - signerName
+        - signerTitle
+      properties:
+        html:
+          type: string
+          description: Body HTML with template tags
+        css:
+          type: string
+        landscape:
+          type: boolean
+        signerName:
+          type: string
+        signerTitle:
+          type: string
+    DocTemplate:
+      allOf:
+        - $ref: "#/components/schemas/DocTemplateInput"
+        - type: object
+          required:
+            - kind
+            - isDefault
+            - hasBackground
+            - hasSignature
+            - placeholders
+          properties:
+            kind:
+              $ref: "#/components/schemas/DocKind"
+            isDefault:
+              type: boolean
+              description: No saved template; showing the built-in one
+            hasBackground:
+              type: boolean
+            hasSignature:
+              type: boolean
+            updatedAt:
+              type: string
+              format: date-time
+              nullable: true
+            placeholders:
+              type: array
+              items:
+                $ref: "#/components/schemas/DocPlaceholder"
+    DocIssueInput:
+      type: object
+      required:
+        - submissionIds
+        - sendEmail
+      properties:
+        submissionIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        sendEmail:
+          type: boolean
+    DocIssueResult:
+      type: object
+      required:
+        - issued
+        - emailed
+        - skipped
+      properties:
+        issued:
+          type: integer
+        emailed:
+          type: integer
+        skipped:
+          type: array
+          items:
+            type: object
+            required:
+              - submissionId
+              - number
+              - reason
+            properties:
+              submissionId:
+                type: string
+                format: uuid
+              number:
+                type: integer
+              reason:
+                type: string
+    DocIssued:
+      type: object
+      required:
+        - id
+        - kind
+        - submissionId
+        - number
+        - title
+        - recipientName
+        - recipientEmail
+        - issuedAt
+        - downloadCount
+        - revoked
+        - publicUrl
+        - verifyUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/DocKind"
+        submissionId:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        title:
+          type: string
+        recipientName:
+          type: string
+        recipientEmail:
+          type: string
+        issuedAt:
+          type: string
+          format: date-time
+        emailedAt:
+          type: string
+          format: date-time
+          nullable: true
+        downloadCount:
+          type: integer
+        revoked:
+          type: boolean
+        publicUrl:
+          type: string
+          description: Absolute URL of the PDF (/api/public/documents/TOKEN/pdf)
+        verifyUrl:
+          type: string
+          description: Absolute URL of the verification page (SITE_URL/verify/TOKEN)
+    DocVerification:
+      type: object
+      required:
+        - valid
+        - revoked
+        - kind
+        - recipientName
+        - conferenceName
+        - conferenceAcronym
+        - paperTitle
+        - paperNumber
+        - issuedAt
+      properties:
+        valid:
+          type: boolean
+          description: Exists and not revoked
+        revoked:
+          type: boolean
+        kind:
+          $ref: "#/components/schemas/DocKind"
+        recipientName:
+          type: string
+        conferenceName:
+          type: string
+        conferenceAcronym:
+          type: string
+        conferenceDates:
+          type: string
+          nullable: true
+        conferenceLocation:
+          type: string
+          nullable: true
+        paperTitle:
+          type: string
+        paperNumber:
+          type: integer
+        issuedAt:
+          type: string
+          format: date-time
+        pdfUrl:
+          type: string
+          nullable: true
+          description: Null when revoked
   responses:
     Error:
       description: Error
@@ -3706,6 +4853,28 @@ components:
         format: uuid
     AssignmentId:
       name: assignmentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Kind:
+      name: kind
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/DocKind"
+    Asset:
+      name: asset
+      in: path
+      required: true
+      schema:
+        type: string
+        enum:
+          - background
+          - signature
+    DocumentId:
+      name: documentId
       in: path
       required: true
       schema:
