@@ -693,6 +693,231 @@ paths:
       responses:
         "204":
           description: Declined; chairs are notified
+  /api/conferences/{slug}/submission-settings:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: getSubmissionSettings
+      tags:
+        - submissions
+      summary: What the submission form needs (tracks, topics, limits, deadline,
+        whether it is open).
+      responses:
+        "200":
+          description: Settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubSettings"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/submissions:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: createSubmission
+      tags:
+        - submissions
+      summary: >
+        Submit a paper. multipart/form-data with a `data` part (JSON SubInput)
+        and a `paper` part (PDF).
+
+        The submitter must be signed in and is not required to be an author.
+        Sends "submission received"
+
+        to the submitter and corresponding authors.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - data
+                - paper
+              properties:
+                data:
+                  type: string
+                  description: JSON-encoded SubInput
+                paper:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubDetail"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: chairListSubmissions
+      tags:
+        - chair
+      summary: All submissions of the conference (chairs only), newest number last.
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/SubStatus"
+      responses:
+        "200":
+          description: Submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubSummary"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/me/submissions:
+    get:
+      operationId: listMySubmissions
+      tags:
+        - submissions
+      summary: Submissions where I am submitter or author, across all conferences,
+        newest first.
+      responses:
+        "200":
+          description: Submissions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubSummary"
+        "401":
+          $ref: "#/components/responses/Error"
+  /api/submissions/{submissionId}:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionId"
+    get:
+      operationId: getSubmission
+      tags:
+        - submissions
+      responses:
+        "200":
+          description: Submission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubDetail"
+        "404":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: updateSubmission
+      tags:
+        - submissions
+      summary: Edit metadata and authors while submissions are open (authors only).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubInput"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubDetail"
+        "403":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/submissions/{submissionId}/withdraw:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionId"
+    post:
+      operationId: withdrawSubmission
+      tags:
+        - submissions
+      summary: Withdraw (authors; not after a decision). Authors and chairs are emailed.
+      responses:
+        "200":
+          description: Withdrawn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubDetail"
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/submissions/{submissionId}/files:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionId"
+    post:
+      operationId: uploadSubmissionFile
+      tags:
+        - submissions
+      summary: >
+        Upload a new version. kind=paper while submissions are open;
+        supplementary when allowed and open;
+
+        camera_ready only for accepted papers during decisions/camera_ready
+        phase before the camera-ready deadline.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - kind
+                - file
+              properties:
+                kind:
+                  $ref: "#/components/schemas/SubFileKind"
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubFile"
+        "409":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "422":
+          $ref: "#/components/responses/Error"
+  /api/submissions/{submissionId}/files/{fileId}:
+    parameters:
+      - $ref: "#/components/parameters/SubmissionId"
+      - name: fileId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: downloadSubmissionFile
+      tags:
+        - submissions
+      summary: Streams the file (authors and chairs). Content-Disposition attachment
+        named like ICAE2027_paper_12_v2.pdf.
+      responses:
+        "200":
+          description: File
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/Error"
 components:
   schemas:
     ErrorResponse:
@@ -1459,6 +1684,337 @@ components:
         copyTemplates:
           type: boolean
           description: Copy email and document templates
+    SubStatus:
+      type: string
+      enum:
+        - submitted
+        - accepted
+        - rejected
+        - withdrawn
+    SubFileKind:
+      type: string
+      enum:
+        - paper
+        - camera_ready
+        - supplementary
+    SubNamed:
+      type: object
+      required:
+        - id
+        - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+    SubSettings:
+      type: object
+      required:
+        - conferenceId
+        - slug
+        - name
+        - acronym
+        - status
+        - timezone
+        - isOpen
+        - blindReview
+        - maxUploadMb
+        - allowSupplementary
+        - tracks
+        - topics
+      properties:
+        conferenceId:
+          type: string
+          format: uuid
+        slug:
+          type: string
+        name:
+          type: string
+        acronym:
+          type: string
+        status:
+          type: string
+        timezone:
+          type: string
+        submissionDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        isOpen:
+          type: boolean
+        blindReview:
+          type: string
+          enum:
+            - single
+            - double
+        maxUploadMb:
+          type: integer
+        allowSupplementary:
+          type: boolean
+        tracks:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubNamed"
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubNamed"
+    SubAuthorInput:
+      type: object
+      required:
+        - firstName
+        - lastName
+        - email
+        - affiliation
+        - country
+        - isCorresponding
+        - isPresenter
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        affiliation:
+          type: string
+        country:
+          type: string
+        isCorresponding:
+          type: boolean
+        isPresenter:
+          type: boolean
+    SubAuthor:
+      allOf:
+        - $ref: "#/components/schemas/SubAuthorInput"
+        - type: object
+          required:
+            - id
+            - position
+            - hasAccount
+          properties:
+            id:
+              type: string
+              format: uuid
+            position:
+              type: integer
+            hasAccount:
+              type: boolean
+              description: A LibreChair account with this email exists
+    SubInput:
+      type: object
+      required:
+        - title
+        - abstract
+        - keywords
+        - topicIds
+        - authors
+      description: >
+        Validation: title 5-300 chars; abstract 50-5000 chars; 1-10 keywords;
+        trackId required when the
+
+        conference has tracks; topic ids must belong to the conference; 1-20
+        authors, unique emails,
+
+        at least one corresponding author.
+      properties:
+        title:
+          type: string
+        abstract:
+          type: string
+        keywords:
+          type: array
+          items:
+            type: string
+        trackId:
+          type: string
+          format: uuid
+          nullable: true
+        topicIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        authors:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubAuthorInput"
+    SubFile:
+      type: object
+      required:
+        - id
+        - kind
+        - originalName
+        - contentType
+        - sizeBytes
+        - version
+        - uploadedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/SubFileKind"
+        originalName:
+          type: string
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        version:
+          type: integer
+        uploadedAt:
+          type: string
+          format: date-time
+    SubSummary:
+      type: object
+      required:
+        - id
+        - conferenceSlug
+        - conferenceAcronym
+        - number
+        - title
+        - authorNames
+        - status
+        - createdAt
+        - updatedAt
+        - hasPaper
+      properties:
+        id:
+          type: string
+          format: uuid
+        conferenceSlug:
+          type: string
+        conferenceAcronym:
+          type: string
+        number:
+          type: integer
+        title:
+          type: string
+        trackName:
+          type: string
+          nullable: true
+        authorNames:
+          type: string
+          description: Comma-separated, in order
+        status:
+          $ref: "#/components/schemas/SubStatus"
+        hasPaper:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    SubPermissions:
+      type: object
+      required:
+        - canEdit
+        - canUploadPaper
+        - canUploadSupplementary
+        - canUploadCameraReady
+        - canWithdraw
+      properties:
+        canEdit:
+          type: boolean
+        canUploadPaper:
+          type: boolean
+        canUploadSupplementary:
+          type: boolean
+        canUploadCameraReady:
+          type: boolean
+        canWithdraw:
+          type: boolean
+    SubDetail:
+      type: object
+      required:
+        - id
+        - conferenceId
+        - conferenceSlug
+        - conferenceAcronym
+        - conferenceName
+        - timezone
+        - number
+        - title
+        - abstract
+        - keywords
+        - topics
+        - authors
+        - status
+        - decisionNote
+        - files
+        - permissions
+        - viewerIsChair
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+        conferenceId:
+          type: string
+          format: uuid
+        conferenceSlug:
+          type: string
+        conferenceAcronym:
+          type: string
+        conferenceName:
+          type: string
+        timezone:
+          type: string
+        submissionDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        cameraReadyDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        number:
+          type: integer
+        title:
+          type: string
+        abstract:
+          type: string
+        keywords:
+          type: array
+          items:
+            type: string
+        track:
+          allOf:
+            - $ref: "#/components/schemas/SubNamed"
+          nullable: true
+        topics:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubNamed"
+        authors:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubAuthor"
+        status:
+          $ref: "#/components/schemas/SubStatus"
+        decisionNote:
+          type: string
+          description: Shown to authors once a decision is made
+        files:
+          type: array
+          description: All versions, newest first within each kind
+          items:
+            $ref: "#/components/schemas/SubFile"
+        permissions:
+          $ref: "#/components/schemas/SubPermissions"
+        viewerIsChair:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
   responses:
     Error:
       description: Error
@@ -1493,3 +2049,10 @@ components:
       required: true
       schema:
         type: string
+    SubmissionId:
+      name: submissionId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid

@@ -104,3 +104,60 @@ type ConferenceCloned struct {
 }
 
 func (ConferenceCloned) EventType() string { return "conference.cloned" }
+
+// --- submission module ---
+
+// SubmissionCreated: submission -> notification ("received" email), review (auto conflicts, later).
+type SubmissionCreated struct {
+	SubmissionID   uuid.UUID `json:"submissionId"`
+	ConferenceID   uuid.UUID `json:"conferenceId"`
+	ConferenceName string    `json:"conferenceName"`
+	Acronym        string    `json:"acronym"`
+	Number         int       `json:"number"`
+	Title          string    `json:"title"`
+	AuthorNames    string    `json:"authorNames"`
+	SubmitterName  string    `json:"submitterName"`
+	Recipients     []string  `json:"recipients"` // submitter + corresponding authors
+}
+
+func (SubmissionCreated) EventType() string { return "submission.created" }
+
+// SubmissionUpdated: metadata/authors changed by an author.
+type SubmissionUpdated struct {
+	SubmissionID uuid.UUID `json:"submissionId"`
+	ConferenceID uuid.UUID `json:"conferenceId"`
+	Acronym      string    `json:"acronym"`
+	Number       int       `json:"number"`
+	Title        string    `json:"title"`
+	Recipients   []string  `json:"recipients"`
+}
+
+func (SubmissionUpdated) EventType() string { return "submission.updated" }
+
+// SubmissionWithdrawn: notification (authors + chairs), review (cancel assignments, later).
+type SubmissionWithdrawn struct {
+	SubmissionID uuid.UUID `json:"submissionId"`
+	ConferenceID uuid.UUID `json:"conferenceId"`
+	Acronym      string    `json:"acronym"`
+	Number       int       `json:"number"`
+	Title        string    `json:"title"`
+	Recipients   []string  `json:"recipients"`
+	ChairEmails  []string  `json:"chairEmails"`
+}
+
+func (SubmissionWithdrawn) EventType() string { return "submission.withdrawn" }
+
+// PaperUploaded: a new file version (including the first paper). ai listens for kind=paper.
+type PaperUploaded struct {
+	SubmissionID uuid.UUID `json:"submissionId"`
+	ConferenceID uuid.UUID `json:"conferenceId"`
+	FileID       uuid.UUID `json:"fileId"`
+	Kind         string    `json:"kind"`
+	Version      int       `json:"version"`
+	Acronym      string    `json:"acronym"`
+	Number       int       `json:"number"`
+	Title        string    `json:"title"`
+	Recipients   []string  `json:"recipients"` // for upload confirmations (camera-ready); empty for the initial paper
+}
+
+func (PaperUploaded) EventType() string { return "submission.paper_uploaded" }

@@ -604,6 +604,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conferences/{slug}/submission-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** What the submission form needs (tracks, topics, limits, deadline, whether it is open). */
+        get: operations["getSubmissionSettings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** All submissions of the conference (chairs only), newest number last. */
+        get: operations["chairListSubmissions"];
+        put?: never;
+        /**
+         * Submit a paper. multipart/form-data with a `data` part (JSON SubInput) and a `paper` part (PDF).
+         *     The submitter must be signed in and is not required to be an author. Sends "submission received"
+         *     to the submitter and corresponding authors.
+         */
+        post: operations["createSubmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/submissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Submissions where I am submitter or author, across all conferences, newest first. */
+        get: operations["listMySubmissions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/submissions/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        get: operations["getSubmission"];
+        /** Edit metadata and authors while submissions are open (authors only). */
+        put: operations["updateSubmission"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/submissions/{submissionId}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw (authors; not after a decision). Authors and chairs are emailed. */
+        post: operations["withdrawSubmission"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/submissions/{submissionId}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a new version. kind=paper while submissions are open; supplementary when allowed and open;
+         *     camera_ready only for accepted papers during decisions/camera_ready phase before the camera-ready deadline.
+         */
+        post: operations["uploadSubmissionFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/submissions/{submissionId}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        /** Streams the file (authors and chairs). Content-Disposition attachment named like ICAE2027_paper_12_v2.pdf. */
+        get: operations["downloadSubmissionFile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -901,6 +1041,131 @@ export interface components {
             /** @description Copy email and document templates */
             copyTemplates: boolean;
         };
+        /** @enum {string} */
+        SubStatus: "submitted" | "accepted" | "rejected" | "withdrawn";
+        /** @enum {string} */
+        SubFileKind: "paper" | "camera_ready" | "supplementary";
+        SubNamed: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        SubSettings: {
+            /** Format: uuid */
+            conferenceId: string;
+            slug: string;
+            name: string;
+            acronym: string;
+            status: string;
+            timezone: string;
+            /** Format: date-time */
+            submissionDeadline?: string | null;
+            isOpen: boolean;
+            /** @enum {string} */
+            blindReview: "single" | "double";
+            maxUploadMb: number;
+            allowSupplementary: boolean;
+            tracks: components["schemas"]["SubNamed"][];
+            topics: components["schemas"]["SubNamed"][];
+        };
+        SubAuthorInput: {
+            firstName: string;
+            lastName: string;
+            email: string;
+            affiliation: string;
+            country: string;
+            isCorresponding: boolean;
+            isPresenter: boolean;
+        };
+        SubAuthor: components["schemas"]["SubAuthorInput"] & {
+            /** Format: uuid */
+            id: string;
+            position: number;
+            /** @description A LibreChair account with this email exists */
+            hasAccount: boolean;
+        };
+        /**
+         * @description Validation: title 5-300 chars; abstract 50-5000 chars; 1-10 keywords; trackId required when the
+         *     conference has tracks; topic ids must belong to the conference; 1-20 authors, unique emails,
+         *     at least one corresponding author.
+         */
+        SubInput: {
+            title: string;
+            abstract: string;
+            keywords: string[];
+            /** Format: uuid */
+            trackId?: string | null;
+            topicIds: string[];
+            authors: components["schemas"]["SubAuthorInput"][];
+        };
+        SubFile: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["SubFileKind"];
+            originalName: string;
+            contentType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            version: number;
+            /** Format: date-time */
+            uploadedAt: string;
+        };
+        SubSummary: {
+            /** Format: uuid */
+            id: string;
+            conferenceSlug: string;
+            conferenceAcronym: string;
+            number: number;
+            title: string;
+            trackName?: string | null;
+            /** @description Comma-separated, in order */
+            authorNames: string;
+            status: components["schemas"]["SubStatus"];
+            hasPaper: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SubPermissions: {
+            canEdit: boolean;
+            canUploadPaper: boolean;
+            canUploadSupplementary: boolean;
+            canUploadCameraReady: boolean;
+            canWithdraw: boolean;
+        };
+        SubDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conferenceId: string;
+            conferenceSlug: string;
+            conferenceAcronym: string;
+            conferenceName: string;
+            timezone: string;
+            /** Format: date-time */
+            submissionDeadline?: string | null;
+            /** Format: date-time */
+            cameraReadyDeadline?: string | null;
+            number: number;
+            title: string;
+            abstract: string;
+            keywords: string[];
+            track?: components["schemas"]["SubNamed"] | null;
+            topics: components["schemas"]["SubNamed"][];
+            authors: components["schemas"]["SubAuthor"][];
+            status: components["schemas"]["SubStatus"];
+            /** @description Shown to authors once a decision is made */
+            decisionNote: string;
+            /** @description All versions, newest first within each kind */
+            files: components["schemas"]["SubFile"][];
+            permissions: components["schemas"]["SubPermissions"];
+            viewerIsChair: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
     };
     responses: {
         /** @description Error */
@@ -918,6 +1183,7 @@ export interface components {
         RequestId: string;
         InvitationId: string;
         Token: string;
+        SubmissionId: string;
     };
     requestBodies: never;
     headers: never;
@@ -1799,6 +2065,241 @@ export interface operations {
                 };
                 content?: never;
             };
+        };
+    };
+    getSubmissionSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Settings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubSettings"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    chairListSubmissions: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["SubStatus"];
+            };
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Submissions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubSummary"][];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    createSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @description JSON-encoded SubInput */
+                    data: string;
+                    /** Format: binary */
+                    paper: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubDetail"];
+                };
+            };
+            403: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    listMySubmissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Submissions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubSummary"][];
+                };
+            };
+            401: components["responses"]["Error"];
+        };
+    };
+    getSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Submission */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubDetail"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    updateSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubInput"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubDetail"];
+                };
+            };
+            403: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    withdrawSubmission: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubDetail"];
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    uploadSubmissionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    kind: components["schemas"]["SubFileKind"];
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubFile"];
+                };
+            };
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+        };
+    };
+    downloadSubmissionFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                submissionId: components["parameters"]["SubmissionId"];
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description File */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            404: components["responses"]["Error"];
         };
     };
 }

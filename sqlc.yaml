@@ -41,3 +41,10 @@ sql:
       go:
         <<: *gocfg
         out: internal/modules/conference/db
+  - engine: postgresql
+    schema: db/migrations
+    queries: internal/modules/submission/queries.sql
+    gen:
+      go:
+        <<: *gocfg
+        out: internal/modules/submission/db
