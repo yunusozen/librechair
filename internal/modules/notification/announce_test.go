@@ -231,3 +231,54 @@ func TestCleanAddress(t *testing.T) {
 		}
 	}
 }
+
+type rateLimitMailer struct{}
+
+func (rateLimitMailer) Send(context.Context, mailer.Message) error {
+	return &mailer.RateLimitedError{Detail: "HTTP 429"}
+}
+
+func TestAnnouncementFooterReplyToAndRateLimit(t *testing.T) {
+	w := newWorld(t)
+	w.svc.cfg.SiteURL = "https://site"
+	w.svc.cfg.AnnounceDailyLimit, w.svc.cfg.AnnouncePerMinute = 100, 10
+	w.conf.ContactEmail = "info@conf.example.org"
+	ctx := context.Background()
+
+	// {{.UnsubscribeURL}} placed by the chair replaces the English footer
+	in := SendBulkEmailJSONBody{Audience: ExternalList, Subject: "Bildiri çağrısı",
+		Body: "Sayın {{.Name}},\nDuyuru almak istemiyorsanız: {{.UnsubscribeURL}}", Recipients: ext("a@uni.edu.tr", "Hocam", "b@uni.edu.tr", "")}
+	if _, err := w.svc.SendBulk(w.chair, w.conf.Slug, in); err != nil {
+		t.Fatal(err)
+	}
+	if w.count(`SELECT count(*) FROM outgoing_emails WHERE body_text LIKE 'Sayın Hocam,%Duyuru almak istemiyorsanız: https://site/unsubscribe/%' AND body_text NOT LIKE '%You received%'`) != 1 {
+		t.Fatal("custom unsubscribe placement not honoured")
+	}
+	// the placeholder is only known to external lists
+	bad := SendBulkEmailJSONBody{Audience: PcMembers, Subject: "x", Body: "{{.UnsubscribeURL}}", DryRun: true}
+	fieldErr(t, mustErr(w.svc.SendBulk(w.chair, w.conf.Slug, bad)), "body")
+
+	if n, err := w.svc.dispatchAnnouncements(ctx, time.Now()); err != nil || n != 2 {
+		t.Fatalf("dispatch %d %v", n, err)
+	}
+	ids := w.announcementIDs("queued")
+	if err := w.deliver(ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.mail.sent[0].ReplyTo; got != "info@conf.example.org" {
+		t.Fatalf("reply-to %q", got)
+	}
+
+	// rate limited: back to waiting, not failed, and today's budget is freed
+	w.svc.mailer = rateLimitMailer{}
+	var cancel *river.JobCancelError
+	if err := w.deliver(ids[1]); !errors.As(err, &cancel) {
+		t.Fatalf("rate limit should cancel the job, got %v", err)
+	}
+	if w.count(`SELECT count(*) FROM outgoing_emails WHERE id = $1 AND status = 'queued' AND dispatched_at IS NULL`, ids[1]) != 1 {
+		t.Fatal("rate-limited announcement not released")
+	}
+	if n, err := w.svc.dispatchAnnouncements(ctx, time.Now()); err != nil || n != 1 {
+		t.Fatalf("re-dispatch %d %v", n, err)
+	}
+}

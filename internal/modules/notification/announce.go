@@ -108,15 +108,20 @@ func (s *Service) sendAnnouncement(ctx context.Context, conf confinfo.Conference
 			if name == "" {
 				name = "colleague"
 			}
-			data := map[string]any{"Name": name, "ConferenceName": conf.Name, "Acronym": conf.Acronym, "ConferenceURL": confURL}
+			token, _ := auth.NewToken()
+			unsub := s.unsubscribeURL(token)
+			data := map[string]any{"Name": name, "ConferenceName": conf.Name, "Acronym": conf.Acronym, "ConferenceURL": confURL,
+				"UnsubscribeURL": unsub}
 			subject, body, err := renderOverride(in.Subject, in.Body, data)
 			if err != nil {
 				return httpx.Validation(map[string]string{"body": err.Error()})
 			}
-			token, _ := auth.NewToken()
-			body = strings.TrimRight(body, "\n") + "\n\n--\n" +
-				"You received this announcement from " + s.cfg.SiteName + " on behalf of the " + conf.Acronym + " organisers.\n" +
-				"To stop receiving announcements, open: " + s.unsubscribeURL(token) + "\n"
+			if !strings.Contains(body, unsub) {
+				// The chair did not place {{.UnsubscribeURL}}: add a standard footer.
+				body = strings.TrimRight(body, "\n") + "\n\n--\n" +
+					"You received this announcement from " + s.cfg.SiteName + " on behalf of the " + conf.Acronym + " organisers.\n" +
+					"To stop receiving announcements, open: " + unsub + "\n"
+			}
 			if _, err := q.CreateAnnouncementEmail(ctx, db.CreateAnnouncementEmailParams{
 				ConferenceID: confNull, ToAddresses: []string{r.Email}, Subject: oneLine(subject), BodyText: body,
 				UnsubscribeToken: pgtype.Text{String: token, Valid: true},
@@ -290,6 +295,27 @@ func (s *Service) announcementHeaders(e db.OutgoingEmail) map[string]string {
 		"List-Unsubscribe":      "<" + s.unsubscribeURL(e.UnsubscribeToken.String) + ">",
 		"List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
 	}
+}
+
+// announcementReplyTo is the conference's contact address, so replies reach the organisers.
+func (s *Service) announcementReplyTo(ctx context.Context, e db.OutgoingEmail) string {
+	if s.confs == nil || !e.ConferenceID.Valid {
+		return ""
+	}
+	c, err := s.confs.ByID(ctx, e.ConferenceID.UUID)
+	if err != nil {
+		slog.WarnContext(ctx, "notification: announcement reply-to lookup failed", "err", err)
+		return ""
+	}
+	if a, ok := cleanAddress(c.ContactEmail); ok {
+		return a
+	}
+	return ""
+}
+
+func isRateLimited(err error) bool {
+	var r *mailer.RateLimitedError
+	return errors.As(err, &r)
 }
 
 // isUndeliverable reports a permanent bounce or provider suppression of every recipient.

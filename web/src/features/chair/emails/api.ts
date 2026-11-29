@@ -140,6 +140,12 @@ export const BULK_PLACEHOLDERS = [
   { token: "{{.ConferenceURL}}", description: "Link to the conference page" },
 ];
 
+/** External lists also get the unsubscribe link (a standard footer is added when it is not used). */
+export const ANNOUNCEMENT_PLACEHOLDERS = [
+  ...BULK_PLACEHOLDERS,
+  { token: "{{.UnsubscribeURL}}", description: "Unsubscribe link (optional; otherwise an English footer is added)" },
+];
+
 export const STATUS_LABELS: Record<MailStatus, string> = { queued: "Queued", sent: "Sent", failed: "Failed" };
 
 export function errorText(e: unknown): string {

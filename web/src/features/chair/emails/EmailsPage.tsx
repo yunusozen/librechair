@@ -22,6 +22,7 @@ import { SearchBox, useToast } from "../review/components";
 import { PlaceholderList, insertAtCursor, monoTextarea, useDebounced } from "../documents/editor-helpers";
 import {
   AUDIENCES,
+  ANNOUNCEMENT_PLACEHOLDERS,
   BULK_PLACEHOLDERS,
   PAGE_SIZE,
   STATUS_LABELS,
@@ -435,7 +436,7 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
               className={monoTextarea}
             />
           </div>
-          <PlaceholderList items={BULK_PLACEHOLDERS} onInsert={insert} target={focus} className="self-start" />
+          <PlaceholderList items={external ? ANNOUNCEMENT_PLACEHOLDERS : BULK_PLACEHOLDERS} onInsert={insert} target={focus} className="self-start" />
         </div>
 
         {checked && (

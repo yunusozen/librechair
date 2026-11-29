@@ -207,7 +207,11 @@ func (s *Service) SendBulk(ctx context.Context, slug string, in SendBulkEmailJSO
 	if !in.Audience.Valid() {
 		return BulkResult{}, httpx.Validation(map[string]string{"audience": "Choose an audience."})
 	}
-	if _, err := validateTemplate(MailTemplateInput{Subject: in.Subject, Body: in.Body}, bulkSample()); err != nil {
+	sample := bulkSample()
+	if in.Audience == ExternalList {
+		sample["UnsubscribeURL"] = s.cfg.SiteURL + "/unsubscribe/sample-token"
+	}
+	if _, err := validateTemplate(MailTemplateInput{Subject: in.Subject, Body: in.Body}, sample); err != nil {
 		return BulkResult{}, err
 	}
 	conf, err := s.confs.ByID(ctx, confID)

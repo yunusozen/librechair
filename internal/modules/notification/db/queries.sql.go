@@ -510,6 +510,21 @@ func (q *Queries) MarkEmailSent(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
+const releaseThrottledEmail = `-- name: ReleaseThrottledEmail :exec
+UPDATE outgoing_emails SET dispatched_at = NULL, error = $1::text WHERE id = $2 AND throttled AND status = 'queued'
+`
+
+type ReleaseThrottledEmailParams struct {
+	Error string
+	ID    uuid.UUID
+}
+
+// Puts an announcement back in the waiting queue (e.g. the provider rate-limited it).
+func (q *Queries) ReleaseThrottledEmail(ctx context.Context, arg ReleaseThrottledEmailParams) error {
+	_, err := q.db.Exec(ctx, releaseThrottledEmail, arg.Error, arg.ID)
+	return err
+}
+
 const suppressedAmong = `-- name: SuppressedAmong :many
 SELECT email::text FROM email_suppressions WHERE email = ANY($1::citext[])
 `

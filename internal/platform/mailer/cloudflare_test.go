@@ -65,13 +65,30 @@ func TestCloudflareMailerHeadersAndBounce(t *testing.T) {
 	defer srv.Close()
 	m := newCloudflareMailer(config.Config{MailFrom: "no-reply@example.org", CloudflareAccountID: "a", CloudflareEmailToken: "t"})
 	m.endpoint = srv.URL
-	err := m.Send(context.Background(), Message{To: []string{"a@example.org"}, Subject: "s", Text: "b",
+	err := m.Send(context.Background(), Message{To: []string{"a@example.org"}, Subject: "s", Text: "b", ReplyTo: "info@example.org",
 		Headers: map[string]string{"List-Unsubscribe": "<https://x/unsubscribe/t>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}})
 	if got.Headers["List-Unsubscribe"] != "<https://x/unsubscribe/t>" || got.Headers["List-Unsubscribe-Post"] != "List-Unsubscribe=One-Click" {
 		t.Fatalf("headers not sent: %+v", got.Headers)
 	}
+	if got.ReplyTo != "info@example.org" {
+		t.Fatalf("reply_to not sent: %q", got.ReplyTo)
+	}
 	var u *UndeliverableError
 	if !errors.As(err, &u) || len(u.Bounced) != 1 {
 		t.Fatalf("expected UndeliverableError, got %v", err)
+	}
+}
+
+func TestCloudflareMailerRateLimited(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"success":false,"errors":[{"code":10004,"message":"email.sending.error.throttled"}],"result":null}`))
+	}))
+	defer srv.Close()
+	m := newCloudflareMailer(config.Config{MailFrom: "no-reply@example.org", CloudflareAccountID: "a", CloudflareEmailToken: "t"})
+	m.endpoint = srv.URL
+	var r *RateLimitedError
+	if err := m.Send(context.Background(), Message{To: []string{"a@example.org"}, Subject: "s", Text: "b"}); !errors.As(err, &r) {
+		t.Fatalf("expected RateLimitedError, got %v", err)
 	}
 }

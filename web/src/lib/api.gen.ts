@@ -1346,7 +1346,9 @@ export interface paths {
          *     {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
          *     audience=external_list sends an announcement (e.g. call for papers) to the given recipients: addresses
          *     that unsubscribed or bounced, and addresses this conference already announced to, are skipped; every
-         *     email carries an unsubscribe link; delivery is throttled under the server's daily announcement limit.
+         *     email carries an unsubscribe link (place it with {{.UnsubscribeURL}}, otherwise a standard footer is
+         *     added; replies go to the conference's contact email); delivery is throttled under the server's daily
+         *     announcement limit.
          */
         post: operations["sendBulkEmail"];
         delete?: never;

@@ -111,3 +111,7 @@ SELECT
   count(*) FILTER (WHERE status = 'failed')::int AS failed
 FROM outgoing_emails
 WHERE conference_id = @conference_id::uuid AND template_key = 'announcement';
+
+-- name: ReleaseThrottledEmail :exec
+-- Puts an announcement back in the waiting queue (e.g. the provider rate-limited it).
+UPDATE outgoing_emails SET dispatched_at = NULL, error = @error::text WHERE id = @id AND throttled AND status = 'queued';

@@ -40,6 +40,7 @@ type cfRequest struct {
 	From        cfAddress         `json:"from"`
 	To          []string          `json:"to"`
 	Cc          []string          `json:"cc,omitempty"`
+	ReplyTo     string            `json:"reply_to,omitempty"`
 	Subject     string            `json:"subject"`
 	Text        string            `json:"text"`
 	Attachments []cfAttachment    `json:"attachments,omitempty"`
@@ -74,7 +75,7 @@ func newCloudflareMailer(cfg config.Config) *cloudflareMailer {
 }
 
 func (c *cloudflareMailer) Send(ctx context.Context, m Message) error {
-	req := cfRequest{From: c.from, To: m.To, Cc: m.Cc, Subject: m.Subject, Text: m.Text, Headers: m.Headers}
+	req := cfRequest{From: c.from, To: m.To, Cc: m.Cc, ReplyTo: m.ReplyTo, Subject: m.Subject, Text: m.Text, Headers: m.Headers}
 	for _, a := range m.Attachments {
 		req.Attachments = append(req.Attachments, cfAttachment{
 			Content: base64.StdEncoding.EncodeToString(a.Data), Filename: a.Filename,
@@ -103,6 +104,9 @@ func (c *cloudflareMailer) Send(ctx context.Context, m Message) error {
 		msg := fmt.Sprintf("HTTP %d", resp.StatusCode)
 		if len(out.Errors) > 0 {
 			msg = fmt.Sprintf("HTTP %d, code %d: %s", resp.StatusCode, out.Errors[0].Code, out.Errors[0].Message)
+		}
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return fmt.Errorf("cloudflare email: %w", &RateLimitedError{Detail: msg})
 		}
 		return fmt.Errorf("cloudflare email rejected: %s", msg)
 	}

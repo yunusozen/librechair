@@ -285,6 +285,7 @@ func (w *deliverWorker) Work(ctx context.Context, job *river.Job[deliverArgs]) e
 			}
 		}
 		msg.Headers = w.svc.announcementHeaders(e)
+		msg.ReplyTo = w.svc.announcementReplyTo(ctx, e)
 	}
 	if len(e.AttachmentDocumentIds) > 0 {
 		if w.svc.attachments == nil {
@@ -302,6 +303,13 @@ func (w *deliverWorker) Work(ctx context.Context, job *river.Job[deliverArgs]) e
 				if serr := w.svc.suppress(ctx, e.ToAddresses[0], "bounced"); serr != nil {
 					return serr
 				}
+			}
+			return river.JobCancel(err)
+		}
+		if e.Throttled && isRateLimited(err) {
+			// Back to the waiting queue; the dispatcher hands it out again later. Not a failure.
+			if rerr := w.svc.q.ReleaseThrottledEmail(ctx, db.ReleaseThrottledEmailParams{ID: e.ID, Error: err.Error()}); rerr != nil {
+				return rerr
 			}
 			return river.JobCancel(err)
 		}

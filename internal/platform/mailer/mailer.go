@@ -21,6 +21,7 @@ type Attachment struct {
 type Message struct {
 	To          []string
 	Cc          []string
+	ReplyTo     string // optional single address
 	Subject     string
 	Text        string
 	Attachments []Attachment
@@ -33,6 +34,12 @@ type Message struct {
 type UndeliverableError struct {
 	Bounced, Suppressed []string
 }
+
+// RateLimitedError reports that the provider refused the message because of a rate limit or
+// quota; it can be retried later.
+type RateLimitedError struct{ Detail string }
+
+func (e *RateLimitedError) Error() string { return "rate limited: " + e.Detail }
 
 func (e *UndeliverableError) Error() string {
 	return fmt.Sprintf("not delivered (bounced: %v, suppressed: %v)", e.Bounced, e.Suppressed)
@@ -72,6 +79,11 @@ func (s *smtpMailer) Send(ctx context.Context, m Message) error {
 	}
 	if len(m.Cc) > 0 {
 		if err := msg.Cc(m.Cc...); err != nil {
+			return err
+		}
+	}
+	if m.ReplyTo != "" {
+		if err := msg.ReplyTo(m.ReplyTo); err != nil {
 			return err
 		}
 	}

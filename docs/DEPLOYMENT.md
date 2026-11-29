@@ -142,6 +142,9 @@ conferences. Keep the daily limit well below your provider's quota, so account a
 (which are never throttled) still go out. Start low with a new sending domain and raise the limit over
 a few days; change the values in `.env` and restart the `worker` service.
 
+Replies go to the conference's contact email (Reply-To). If the provider answers with a rate-limit
+error, the announcement goes back to the waiting queue instead of failing.
+
 Each announcement carries an unsubscribe link and `List-Unsubscribe` headers (one-click, RFC 8058;
 needs an `https://` `SITE_URL`). Unsubscribed and permanently bounced addresses are kept in the
 `email_suppressions` table and never receive announcements again; a list sent twice to the same

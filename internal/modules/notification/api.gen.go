@@ -296,7 +296,9 @@ type ServerInterface interface {
 	// {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
 	// audience=external_list sends an announcement (e.g. call for papers) to the given recipients: addresses
 	// that unsubscribed or bounced, and addresses this conference already announced to, are skipped; every
-	// email carries an unsubscribe link; delivery is throttled under the server's daily announcement limit.
+	// email carries an unsubscribe link (place it with {{.UnsubscribeURL}}, otherwise a standard footer is
+	// added; replies go to the conference's contact email); delivery is throttled under the server's daily
+	// announcement limit.
 	// (POST /api/conferences/{slug}/emails/bulk)
 	SendBulkEmail(w http.ResponseWriter, r *http.Request, slug Slug)
 
@@ -350,7 +352,9 @@ func (_ Unimplemented) GetAnnouncementStatus(w http.ResponseWriter, r *http.Requ
 // {{.Name}}, {{.ConferenceName}}, {{.Acronym}}, {{.ConferenceURL}}. dryRun=true only counts and samples.
 // audience=external_list sends an announcement (e.g. call for papers) to the given recipients: addresses
 // that unsubscribed or bounced, and addresses this conference already announced to, are skipped; every
-// email carries an unsubscribe link; delivery is throttled under the server's daily announcement limit.
+// email carries an unsubscribe link (place it with {{.UnsubscribeURL}}, otherwise a standard footer is
+// added; replies go to the conference's contact email); delivery is throttled under the server's daily
+// announcement limit.
 // (POST /api/conferences/{slug}/emails/bulk)
 func (_ Unimplemented) SendBulkEmail(w http.ResponseWriter, r *http.Request, slug Slug) {
 	w.WriteHeader(http.StatusNotImplemented)

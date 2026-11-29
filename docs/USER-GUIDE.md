@@ -80,4 +80,6 @@ To announce your call for papers to people outside the system, choose **External
 spreadsheet work too). The name fills `{{.Name}}`, e.g. "Prof. Dr. Ada Lovelace". **Check recipients**
 shows how many will get it and which addresses were skipped (invalid, unsubscribed, or already sent
 this conference's announcement). The emails then go out gradually under the server's daily limit;
-the progress is shown on the same page. Every announcement ends with an unsubscribe link.
+the progress is shown on the same page. Every announcement carries an unsubscribe link: place it
+yourself with `{{.UnsubscribeURL}}` (e.g. in your own language), otherwise a standard English footer
+is added. Replies go to the conference's contact email.
