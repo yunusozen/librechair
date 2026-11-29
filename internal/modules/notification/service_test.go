@@ -74,3 +74,63 @@ func TestCopyTemplates(t *testing.T) {
 		t.Fatalf("copied %d templates", n)
 	}
 }
+
+func TestSubmissionTemplatesRender(t *testing.T) {
+	cases := map[string]map[string]any{
+		"submission_received":        {"ConferenceName": "Conf", "Acronym": "C", "Number": 7, "Title": "T", "AuthorNames": "A B", "SubmitterName": "S", "Link": "L1"},
+		"submission_updated":         {"Acronym": "C", "Number": 7, "Title": "T", "Link": "L1"},
+		"submission_withdrawn":       {"Acronym": "C", "Number": 7, "Title": "T", "Link": "L1"},
+		"submission_withdrawn_chair": {"Acronym": "C", "Number": 7, "Title": "T", "Link": "L1"},
+		"camera_ready_received":      {"Acronym": "C", "Number": 7, "Title": "T", "Version": 2, "Link": "L1"},
+	}
+	for name, data := range cases {
+		data["SiteName"], data["SiteURL"] = "LibreChair", "http://x"
+		subject, body, err := renderSystem(name, data)
+		if err != nil || !strings.Contains(subject, "#7") || strings.Contains(body, "<no value>") || !strings.Contains(body, "L1") {
+			t.Fatalf("%s: %q %q %v", name, subject, body, err)
+		}
+	}
+}
+
+func TestConferenceTemplateOverride(t *testing.T) {
+	pool := testutil.DB(t)
+	ctx := context.Background()
+	conf := uuid.New()
+	if _, err := pool.Exec(ctx, `INSERT INTO conferences (id, name, acronym, slug) VALUES ($1, 'C', 'C', $2)`, conf, conf.String()); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService(pool, nil, nil, config.Config{SiteName: "LibreChair"})
+	data := func() map[string]any {
+		return map[string]any{"Acronym": "ICAI", "Number": 3, "Title": "Deep Things", "Link": "L1", "SiteName": "S", "SiteURL": "U"}
+	}
+	id := uuid.NullUUID{UUID: conf, Valid: true}
+
+	// no override: built-in
+	subject, _, err := svc.render(ctx, "submission_updated", id, data())
+	if err != nil || subject != "ICAI: submission #3 updated" {
+		t.Fatalf("built-in: %q %v", subject, err)
+	}
+	// override with the same data keys
+	if _, err := pool.Exec(ctx, `INSERT INTO email_templates (conference_id, key, subject, body) VALUES ($1, 'submission_updated', $2, $3)`,
+		conf, "[{{.Acronym}}]\n paper {{.Number}}", "Custom: {{.Title}} {{.Link}}"); err != nil {
+		t.Fatal(err)
+	}
+	subject, body, err := svc.render(ctx, "submission_updated", id, data())
+	if err != nil || subject != "[ICAI] paper 3" || body != "Custom: Deep Things L1" {
+		t.Fatalf("override: %q %q %v", subject, body, err)
+	}
+	// other conferences and non-conference emails keep the built-in template
+	if subject, _, _ := svc.render(ctx, "submission_updated", uuid.NullUUID{}, data()); subject != "ICAI: submission #3 updated" {
+		t.Fatalf("unscoped: %q", subject)
+	}
+	// broken overrides (parse error, unknown key) fall back to the built-in template
+	for _, bad := range []string{"{{.Title", "{{.NoSuchKey}}"} {
+		if _, err := pool.Exec(ctx, `UPDATE email_templates SET body = $2 WHERE conference_id = $1`, conf, bad); err != nil {
+			t.Fatal(err)
+		}
+		subject, body, err := svc.render(ctx, "submission_updated", id, data())
+		if err != nil || subject != "ICAI: submission #3 updated" || !strings.Contains(body, "were updated") {
+			t.Fatalf("fallback for %q: %q %q %v", bad, subject, body, err)
+		}
+	}
+}

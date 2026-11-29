@@ -14,6 +14,7 @@ import (
 	"github.com/librechair/librechair/internal/modules/conference"
 	"github.com/librechair/librechair/internal/modules/identity"
 	"github.com/librechair/librechair/internal/modules/notification"
+	"github.com/librechair/librechair/internal/modules/submission"
 	"github.com/librechair/librechair/internal/platform/auth"
 	"github.com/librechair/librechair/internal/platform/config"
 	"github.com/librechair/librechair/internal/platform/events"
@@ -31,18 +32,22 @@ type App struct {
 	Identity   *identity.Module
 	Conference *conference.Module
 	Notify     *notification.Module
+	Submission *submission.Module
+	Storage    storage.Storage
 }
 
 // New builds every module. work=true lets this process execute background jobs.
 func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
 	q := queue.New()
 	bus := events.NewBus(q)
-	if _, err := storage.NewLocal(cfg.StorageDir); err != nil {
+	store, err := storage.NewLocal(cfg.StorageDir)
+	if err != nil {
 		return nil, err
 	}
-	a := &App{Cfg: cfg, Pool: pool, Queue: q, Bus: bus}
+	a := &App{Cfg: cfg, Pool: pool, Queue: q, Bus: bus, Storage: store}
 	a.Identity = identity.NewModule(identity.NewService(pool, bus, cfg.SessionTTL), q, cfg.SecureCookies)
 	a.Conference = conference.NewModule(conference.NewService(pool, bus, a.Identity.Service, cfg))
+	a.Submission = submission.NewModule(submission.NewService(pool, bus, a.Conference.Service, a.Conference.Resolver(), a.Identity.Service, store))
 	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
 
 	if err := q.Build(pool, work, slog.Default()); err != nil {
@@ -68,6 +73,7 @@ func (a *App) Router(spa fs.FS) http.Handler {
 		})
 		a.Identity.Routes(api)
 		a.Conference.Routes(api)
+		a.Submission.Routes(api)
 		api.HandleFunc("/api/*", func(w http.ResponseWriter, r *http.Request) { httpx.WriteError(w, r, httpx.ErrNotFound) })
 	})
 

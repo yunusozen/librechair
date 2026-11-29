@@ -12,7 +12,7 @@ import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { ResetPasswordPage } from "@/features/auth/ResetPasswordPage";
 import { AccountPage } from "@/features/auth/AccountPage";
 import { ConferenceListPage } from "@/features/conference/ConferenceListPage";
-import { ConferencePage, SubmitPlaceholderPage } from "@/features/conference/ConferencePage";
+import { ConferencePage } from "@/features/conference/ConferencePage";
 import { RequestConferencePage } from "@/features/conference/RequestConferencePage";
 import { InvitationPage } from "@/features/conference/InvitationPage";
 
@@ -82,6 +82,11 @@ const manageChildren = [
   }),
   createRoute({
     getParentRoute: () => manageRoute,
+    path: "submissions",
+    component: lazyRouteComponent(() => import("@/features/submission/ChairSubmissionsPage"), "ChairSubmissionsPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
     path: "clone",
     component: lazyRouteComponent(() => import("@/features/chair/ClonePage"), "ClonePage"),
   }),
@@ -106,7 +111,24 @@ const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/conferences", component: ConferenceListPage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/conferences/new-request", beforeLoad: requireAuth, component: RequestConferencePage }),
   createRoute({ getParentRoute: () => rootRoute, path: "/conferences/$slug", component: ConferencePage }),
-  createRoute({ getParentRoute: () => rootRoute, path: "/conferences/$slug/submit", component: SubmitPlaceholderPage }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/conferences/$slug/submit",
+    beforeLoad: requireAuth,
+    component: lazyRouteComponent(() => import("@/features/submission/SubmitPage"), "SubmitPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/submissions/$submissionId",
+    beforeLoad: requireAuth,
+    component: lazyRouteComponent(() => import("@/features/submission/SubmissionDetailPage"), "SubmissionDetailPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/submissions/$submissionId/edit",
+    beforeLoad: requireAuth,
+    component: lazyRouteComponent(() => import("@/features/submission/EditSubmissionPage"), "EditSubmissionPage"),
+  }),
   manageRoute.addChildren(manageChildren),
   createRoute({ getParentRoute: () => rootRoute, path: "/invitations/$token", component: InvitationPage }),
 

@@ -6,9 +6,12 @@ import (
 	"bytes"
 	"context"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"path"
+	"strings"
 	"text/template"
 
 	"github.com/google/uuid"
@@ -101,22 +104,95 @@ func renderSystem(name string, data any) (subject, body string, err error) {
 	return sb.String(), bb.String(), nil
 }
 
+// renderOverride renders a conference's customised subject and body (Go text/template, same data
+// keys as the built-in template). Unknown keys are an error so that a typo falls back to the default.
+func renderOverride(subjectSrc, bodySrc string, data any) (subject, body string, err error) {
+	render := func(name, src string) (string, error) {
+		t, err := template.New(name).Option("missingkey=error").Parse(src)
+		if err != nil {
+			return "", err
+		}
+		var b bytes.Buffer
+		if err := t.Execute(&b, data); err != nil {
+			return "", err
+		}
+		return b.String(), nil
+	}
+	if subject, err = render("subject", subjectSrc); err != nil {
+		return "", "", err
+	}
+	if body, err = render("body", bodySrc); err != nil {
+		return "", "", err
+	}
+	return subject, body, nil
+}
+
+// render renders template name. Conference-scoped emails use the conference's override from
+// email_templates when there is one; if it cannot be rendered, the built-in template is used.
+func (s *Service) render(ctx context.Context, name string, conferenceID uuid.NullUUID, data map[string]any) (subject, body string, err error) {
+	if conferenceID.Valid {
+		o, err := s.q.GetEmailTemplateOverride(ctx, db.GetEmailTemplateOverrideParams{ConferenceID: conferenceID.UUID, Key: name})
+		switch {
+		case err == nil:
+			subject, body, rerr := renderOverride(o.Subject, o.Body, data)
+			if rerr == nil {
+				return oneLine(subject), body, nil
+			}
+			slog.WarnContext(ctx, "notification: conference email template override failed, using the built-in template",
+				"conference", conferenceID.UUID, "template", name, "err", rerr)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return "", "", err
+		}
+	}
+	subject, body, err = renderSystem(name, data)
+	return oneLine(subject), body, err
+}
+
+// oneLine keeps a subject on a single header line.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func (s *Service) sendSystem(ctx context.Context, name, to string, data map[string]any) error {
 	return s.sendSystemTo(ctx, name, uuid.NullUUID{}, []string{to}, data)
 }
 
-// sendSystemTo renders a built-in template into one email addressed to every recipient in to.
+// sendSystemTo renders a template into one email addressed to every recipient in to.
 func (s *Service) sendSystemTo(ctx context.Context, name string, conferenceID uuid.NullUUID, to []string, data map[string]any) error {
+	return s.sendTo(ctx, name, conferenceID, uuid.NullUUID{}, to, data)
+}
+
+// sendTo is sendSystemTo that also links the email to a submission (email log).
+func (s *Service) sendTo(ctx context.Context, name string, conferenceID, submissionID uuid.NullUUID, to []string, data map[string]any) error {
+	e, ok, err := s.compose(ctx, name, conferenceID, submissionID, to, data)
+	if err != nil || !ok {
+		return err
+	}
+	return s.EnqueueNow(ctx, e)
+}
+
+// compose renders one email; ok is false when there are no recipients.
+func (s *Service) compose(ctx context.Context, name string, conferenceID, submissionID uuid.NullUUID, to []string, data map[string]any) (Email, bool, error) {
 	if len(to) == 0 {
-		return nil
+		return Email{}, false, nil
 	}
 	data["SiteName"] = s.cfg.SiteName
 	data["SiteURL"] = s.cfg.SiteURL
-	subject, body, err := renderSystem(name, data)
+	subject, body, err := s.render(ctx, name, conferenceID, data)
 	if err != nil {
-		return err
+		return Email{}, false, err
 	}
-	return s.EnqueueNow(ctx, Email{ConferenceID: conferenceID, TemplateKey: name, To: to, Subject: subject, Body: body})
+	return Email{ConferenceID: conferenceID, SubmissionID: submissionID, TemplateKey: name, To: to, Subject: subject, Body: body}, true, nil
+}
+
+// enqueueAll stores several emails atomically, so a retried event never sends only some of them twice.
+func (s *Service) enqueueAll(ctx context.Context, emails []Email) error {
+	return pdb.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		for _, e := range emails {
+			if _, err := s.Enqueue(ctx, tx, e); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // CopyTemplates copies a conference's email template overrides to another conference (cloning).

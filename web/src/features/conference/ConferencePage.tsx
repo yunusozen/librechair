@@ -170,19 +170,3 @@ function KeyDate({ label, children }: { label: string; children: ReactNode }) {
     </div>
   );
 }
-
-export function SubmitPlaceholderPage() {
-  const { slug } = useParams({ from: "/conferences/$slug/submit" });
-  return (
-    <div className="mx-auto max-w-xl py-12 text-center">
-      <div className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-brand-soft text-brand">
-        <Upload className="size-6" aria-hidden />
-      </div>
-      <h1 className="text-3xl font-semibold">Paper submission</h1>
-      <p className="mt-3 text-muted">The submission form arrives in the next release.</p>
-      <Link to="/conferences/$slug" params={{ slug }} className="mt-6 inline-flex items-center gap-1 text-sm font-medium text-brand hover:underline">
-        <ArrowLeft className="size-4" /> Back to the call for papers
-      </Link>
-    </div>
-  );
-}

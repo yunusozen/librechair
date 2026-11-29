@@ -1,0 +1,11 @@
+{{define "subject"}}{{.Acronym}}: paper #{{.Number}} was withdrawn by its authors{{end}}
+{{define "body"}}Hello,
+
+The authors have withdrawn paper #{{.Number}} from {{.Acronym}}.
+
+Title: {{.Title}}
+
+{{.Link}}
+
+{{.SiteName}}
+{{end}}

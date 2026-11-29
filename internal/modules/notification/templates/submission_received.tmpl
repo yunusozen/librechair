@@ -1,0 +1,18 @@
+{{define "subject"}}{{.Acronym}}: submission #{{.Number}} received{{end}}
+{{define "body"}}Dear author,
+
+Thank you for submitting to {{.ConferenceName}} ({{.Acronym}}). Your paper has been received.
+
+Paper number: {{.Number}}
+Title: {{.Title}}
+Authors: {{.AuthorNames}}
+Submitted by: {{.SubmitterName}}
+
+You can view your submission here:
+
+{{.Link}}
+
+You can edit the details, the author list and the paper until the submission deadline. Please quote the paper number in any correspondence about it.
+
+{{.SiteName}}
+{{end}}

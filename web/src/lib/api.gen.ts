@@ -1161,6 +1161,11 @@ export interface components {
             files: components["schemas"]["SubFile"][];
             permissions: components["schemas"]["SubPermissions"];
             viewerIsChair: boolean;
+            viewerIsAuthor: boolean;
+            maxUploadMb: number;
+            allowSupplementary: boolean;
+            /** @enum {string} */
+            blindReview: "single" | "double";
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

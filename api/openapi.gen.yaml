@@ -874,6 +874,8 @@ paths:
               required:
                 - kind
                 - file
+              description: Supplementary files may be PDF or ZIP; paper and camera-ready must
+                be PDF.
               properties:
                 kind:
                   $ref: "#/components/schemas/SubFileKind"
@@ -1948,6 +1950,10 @@ components:
         - files
         - permissions
         - viewerIsChair
+        - viewerIsAuthor
+        - maxUploadMb
+        - allowSupplementary
+        - blindReview
         - createdAt
         - updatedAt
       properties:
@@ -2009,6 +2015,17 @@ components:
           $ref: "#/components/schemas/SubPermissions"
         viewerIsChair:
           type: boolean
+        viewerIsAuthor:
+          type: boolean
+        maxUploadMb:
+          type: integer
+        allowSupplementary:
+          type: boolean
+        blindReview:
+          type: string
+          enum:
+            - single
+            - double
         createdAt:
           type: string
           format: date-time

@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CopyPlus, ExternalLink, LayoutDashboard, ListTree, Lock, Settings2, Users } from "lucide-react";
+import { ArrowLeft, CopyPlus, ExternalLink, FileText, LayoutDashboard, ListTree, Lock, Settings2, Users } from "lucide-react";
 import { ApiError, type Schemas } from "@/lib/api";
 import { Alert } from "@/components/ui/alert";
 import { PageSpinner } from "@/components/ui/spinner";
@@ -26,6 +26,7 @@ const nav = [
   { to: "/conferences/$slug/manage/settings", label: "Settings", icon: Settings2 },
   { to: "/conferences/$slug/manage/tracks", label: "Tracks & topics", icon: ListTree },
   { to: "/conferences/$slug/manage/committee", label: "Committee", icon: Users },
+  { to: "/conferences/$slug/manage/submissions", label: "Submissions", icon: FileText },
   { to: "/conferences/$slug/manage/clone", label: "Next edition", icon: CopyPlus },
 ] as const;
 

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { FilePlus2, Library, Settings2 } from "lucide-react";
 import type { Schemas } from "@/lib/api";
 import { useMe } from "@/lib/auth";
+import { MySubmissionsSection } from "@/features/submission/MySubmissionsSection";
 import { formatDayRange, formatTimestamp } from "@/lib/dates";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -29,6 +30,7 @@ function Dashboard({ name }: { name: string }) {
           <FilePlus2 className="size-4" aria-hidden /> Request a new conference
         </Link>
       </div>
+      <MySubmissionsSection />
       <MyConferences />
       <MyRequests />
       <OpenCallsSection />

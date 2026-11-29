@@ -1,0 +1,13 @@
+{{define "subject"}}{{.Acronym}}: camera-ready version of paper #{{.Number}} received{{end}}
+{{define "body"}}Dear author,
+
+We have received the camera-ready version (version {{.Version}}) of paper #{{.Number}} for {{.Acronym}}.
+
+Title: {{.Title}}
+
+{{.Link}}
+
+You can upload a corrected version until the camera-ready deadline; the latest version will be used.
+
+{{.SiteName}}
+{{end}}

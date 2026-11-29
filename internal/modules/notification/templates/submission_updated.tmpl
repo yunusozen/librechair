@@ -1,0 +1,15 @@
+{{define "subject"}}{{.Acronym}}: submission #{{.Number}} updated{{end}}
+{{define "body"}}Dear author,
+
+The details of submission #{{.Number}} to {{.Acronym}} were updated.
+
+Title: {{.Title}}
+
+Review the current version here:
+
+{{.Link}}
+
+If you did not expect this change, please contact your co-authors.
+
+{{.SiteName}}
+{{end}}

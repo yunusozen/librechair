@@ -1,0 +1,13 @@
+{{define "subject"}}{{.Acronym}}: submission #{{.Number}} withdrawn{{end}}
+{{define "body"}}Dear author,
+
+Submission #{{.Number}} to {{.Acronym}} has been withdrawn and will not be considered further.
+
+Title: {{.Title}}
+
+{{.Link}}
+
+If this was a mistake, please contact the conference chairs.
+
+{{.SiteName}}
+{{end}}

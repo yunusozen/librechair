@@ -7,15 +7,619 @@ package db
 
 import (
 	"context"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const placeholder = `-- name: Placeholder :one
-SELECT 1
+const addSubmissionTopic = `-- name: AddSubmissionTopic :exec
+INSERT INTO submission_topics (submission_id, topic_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
 `
 
-func (q *Queries) Placeholder(ctx context.Context) (int32, error) {
-	row := q.db.QueryRow(ctx, placeholder)
+type AddSubmissionTopicParams struct {
+	SubmissionID uuid.UUID
+	TopicID      uuid.UUID
+}
+
+func (q *Queries) AddSubmissionTopic(ctx context.Context, arg AddSubmissionTopicParams) error {
+	_, err := q.db.Exec(ctx, addSubmissionTopic, arg.SubmissionID, arg.TopicID)
+	return err
+}
+
+const createAuthor = `-- name: CreateAuthor :exec
+INSERT INTO authors (submission_id, user_id, first_name, last_name, email, affiliation, country, is_corresponding, is_presenter, position)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`
+
+type CreateAuthorParams struct {
+	SubmissionID    uuid.UUID
+	UserID          uuid.NullUUID
+	FirstName       string
+	LastName        string
+	Email           string
+	Affiliation     string
+	Country         string
+	IsCorresponding bool
+	IsPresenter     bool
+	Position        int16
+}
+
+func (q *Queries) CreateAuthor(ctx context.Context, arg CreateAuthorParams) error {
+	_, err := q.db.Exec(ctx, createAuthor,
+		arg.SubmissionID,
+		arg.UserID,
+		arg.FirstName,
+		arg.LastName,
+		arg.Email,
+		arg.Affiliation,
+		arg.Country,
+		arg.IsCorresponding,
+		arg.IsPresenter,
+		arg.Position,
+	)
+	return err
+}
+
+const createFile = `-- name: CreateFile :one
+INSERT INTO submission_files (submission_id, kind, storage_key, original_name, content_type, size_bytes, sha256, version, uploaded_by)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+RETURNING id, submission_id, kind, storage_key, original_name, content_type, size_bytes, sha256, version, uploaded_by, uploaded_at
+`
+
+type CreateFileParams struct {
+	SubmissionID uuid.UUID
+	Kind         string
+	StorageKey   string
+	OriginalName string
+	ContentType  string
+	SizeBytes    int64
+	Sha256       string
+	Version      int16
+	UploadedBy   uuid.NullUUID
+}
+
+func (q *Queries) CreateFile(ctx context.Context, arg CreateFileParams) (SubmissionFile, error) {
+	row := q.db.QueryRow(ctx, createFile,
+		arg.SubmissionID,
+		arg.Kind,
+		arg.StorageKey,
+		arg.OriginalName,
+		arg.ContentType,
+		arg.SizeBytes,
+		arg.Sha256,
+		arg.Version,
+		arg.UploadedBy,
+	)
+	var i SubmissionFile
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.Kind,
+		&i.StorageKey,
+		&i.OriginalName,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.Version,
+		&i.UploadedBy,
+		&i.UploadedAt,
+	)
+	return i, err
+}
+
+const createSubmission = `-- name: CreateSubmission :one
+INSERT INTO submissions (id, conference_id, track_id, number, title, abstract, keywords, submitter_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at
+`
+
+type CreateSubmissionParams struct {
+	ID           uuid.UUID
+	ConferenceID uuid.UUID
+	TrackID      uuid.NullUUID
+	Number       int32
+	Title        string
+	Abstract     string
+	Keywords     []string
+	SubmitterID  uuid.UUID
+}
+
+func (q *Queries) CreateSubmission(ctx context.Context, arg CreateSubmissionParams) (Submission, error) {
+	row := q.db.QueryRow(ctx, createSubmission,
+		arg.ID,
+		arg.ConferenceID,
+		arg.TrackID,
+		arg.Number,
+		arg.Title,
+		arg.Abstract,
+		arg.Keywords,
+		arg.SubmitterID,
+	)
+	var i Submission
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.TrackID,
+		&i.Number,
+		&i.Title,
+		&i.Abstract,
+		&i.Keywords,
+		&i.SubmitterID,
+		&i.Status,
+		&i.DecisionNote,
+		&i.DecidedAt,
+		&i.DecisionNotifiedAt,
+		&i.Presented,
+		&i.PresentedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const deleteAuthors = `-- name: DeleteAuthors :exec
+
+DELETE FROM authors WHERE submission_id = $1
+`
+
+// ---------- authors ----------
+func (q *Queries) DeleteAuthors(ctx context.Context, submissionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAuthors, submissionID)
+	return err
+}
+
+const deleteSubmissionTopics = `-- name: DeleteSubmissionTopics :exec
+
+DELETE FROM submission_topics WHERE submission_id = $1
+`
+
+// ---------- topics ----------
+func (q *Queries) DeleteSubmissionTopics(ctx context.Context, submissionID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSubmissionTopics, submissionID)
+	return err
+}
+
+const getFile = `-- name: GetFile :one
+SELECT id, submission_id, kind, storage_key, original_name, content_type, size_bytes, sha256, version, uploaded_by, uploaded_at FROM submission_files WHERE id = $1 AND submission_id = $2
+`
+
+type GetFileParams struct {
+	ID           uuid.UUID
+	SubmissionID uuid.UUID
+}
+
+func (q *Queries) GetFile(ctx context.Context, arg GetFileParams) (SubmissionFile, error) {
+	row := q.db.QueryRow(ctx, getFile, arg.ID, arg.SubmissionID)
+	var i SubmissionFile
+	err := row.Scan(
+		&i.ID,
+		&i.SubmissionID,
+		&i.Kind,
+		&i.StorageKey,
+		&i.OriginalName,
+		&i.ContentType,
+		&i.SizeBytes,
+		&i.Sha256,
+		&i.Version,
+		&i.UploadedBy,
+		&i.UploadedAt,
+	)
+	return i, err
+}
+
+const getSubmission = `-- name: GetSubmission :one
+SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at FROM submissions WHERE id = $1
+`
+
+func (q *Queries) GetSubmission(ctx context.Context, id uuid.UUID) (Submission, error) {
+	row := q.db.QueryRow(ctx, getSubmission, id)
+	var i Submission
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.TrackID,
+		&i.Number,
+		&i.Title,
+		&i.Abstract,
+		&i.Keywords,
+		&i.SubmitterID,
+		&i.Status,
+		&i.DecisionNote,
+		&i.DecidedAt,
+		&i.DecisionNotifiedAt,
+		&i.Presented,
+		&i.PresentedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getSubmissionForUpdate = `-- name: GetSubmissionForUpdate :one
+SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at FROM submissions WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) GetSubmissionForUpdate(ctx context.Context, id uuid.UUID) (Submission, error) {
+	row := q.db.QueryRow(ctx, getSubmissionForUpdate, id)
+	var i Submission
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.TrackID,
+		&i.Number,
+		&i.Title,
+		&i.Abstract,
+		&i.Keywords,
+		&i.SubmitterID,
+		&i.Status,
+		&i.DecisionNote,
+		&i.DecidedAt,
+		&i.DecisionNotifiedAt,
+		&i.Presented,
+		&i.PresentedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const isListedAuthor = `-- name: IsListedAuthor :one
+SELECT EXISTS (
+    SELECT 1 FROM authors WHERE submission_id = $1 AND (user_id = $2::uuid OR email = $3::citext)
+)
+`
+
+type IsListedAuthorParams struct {
+	SubmissionID uuid.UUID
+	UserID       uuid.UUID
+	Email        string
+}
+
+func (q *Queries) IsListedAuthor(ctx context.Context, arg IsListedAuthorParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isListedAuthor, arg.SubmissionID, arg.UserID, arg.Email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listAuthors = `-- name: ListAuthors :many
+SELECT id, submission_id, user_id, first_name, last_name, email, affiliation, country, is_corresponding, is_presenter, position FROM authors WHERE submission_id = ANY($1::uuid[]) ORDER BY submission_id, position
+`
+
+func (q *Queries) ListAuthors(ctx context.Context, submissionIds []uuid.UUID) ([]Author, error) {
+	rows, err := q.db.Query(ctx, listAuthors, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Author{}
+	for rows.Next() {
+		var i Author
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.UserID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Email,
+			&i.Affiliation,
+			&i.Country,
+			&i.IsCorresponding,
+			&i.IsPresenter,
+			&i.Position,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConferenceSubmissions = `-- name: ListConferenceSubmissions :many
+SELECT id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at FROM submissions
+WHERE conference_id = $1 AND ($2::text IS NULL OR status = $2::text)
+ORDER BY number
+`
+
+type ListConferenceSubmissionsParams struct {
+	ConferenceID uuid.UUID
+	Status       pgtype.Text
+}
+
+func (q *Queries) ListConferenceSubmissions(ctx context.Context, arg ListConferenceSubmissionsParams) ([]Submission, error) {
+	rows, err := q.db.Query(ctx, listConferenceSubmissions, arg.ConferenceID, arg.Status)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Submission{}
+	for rows.Next() {
+		var i Submission
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.TrackID,
+			&i.Number,
+			&i.Title,
+			&i.Abstract,
+			&i.Keywords,
+			&i.SubmitterID,
+			&i.Status,
+			&i.DecisionNote,
+			&i.DecidedAt,
+			&i.DecisionNotifiedAt,
+			&i.Presented,
+			&i.PresentedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFiles = `-- name: ListFiles :many
+SELECT id, submission_id, kind, storage_key, original_name, content_type, size_bytes, sha256, version, uploaded_by, uploaded_at FROM submission_files WHERE submission_id = $1
+ORDER BY CASE kind WHEN 'paper' THEN 0 WHEN 'supplementary' THEN 1 ELSE 2 END, version DESC
+`
+
+func (q *Queries) ListFiles(ctx context.Context, submissionID uuid.UUID) ([]SubmissionFile, error) {
+	rows, err := q.db.Query(ctx, listFiles, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []SubmissionFile{}
+	for rows.Next() {
+		var i SubmissionFile
+		if err := rows.Scan(
+			&i.ID,
+			&i.SubmissionID,
+			&i.Kind,
+			&i.StorageKey,
+			&i.OriginalName,
+			&i.ContentType,
+			&i.SizeBytes,
+			&i.Sha256,
+			&i.Version,
+			&i.UploadedBy,
+			&i.UploadedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMySubmissions = `-- name: ListMySubmissions :many
+SELECT s.id, s.conference_id, s.track_id, s.number, s.title, s.abstract, s.keywords, s.submitter_id, s.status, s.decision_note, s.decided_at, s.decision_notified_at, s.presented, s.presented_at, s.created_at, s.updated_at FROM submissions s
+WHERE s.submitter_id = $1::uuid
+   OR EXISTS (SELECT 1 FROM authors a WHERE a.submission_id = s.id AND (a.user_id = $1::uuid OR a.email = $2::citext))
+ORDER BY s.created_at DESC, s.number DESC
+`
+
+type ListMySubmissionsParams struct {
+	UserID uuid.UUID
+	Email  string
+}
+
+func (q *Queries) ListMySubmissions(ctx context.Context, arg ListMySubmissionsParams) ([]Submission, error) {
+	rows, err := q.db.Query(ctx, listMySubmissions, arg.UserID, arg.Email)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []Submission{}
+	for rows.Next() {
+		var i Submission
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConferenceID,
+			&i.TrackID,
+			&i.Number,
+			&i.Title,
+			&i.Abstract,
+			&i.Keywords,
+			&i.SubmitterID,
+			&i.Status,
+			&i.DecisionNote,
+			&i.DecidedAt,
+			&i.DecisionNotifiedAt,
+			&i.Presented,
+			&i.PresentedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubmissionTopicIDs = `-- name: ListSubmissionTopicIDs :many
+SELECT topic_id FROM submission_topics WHERE submission_id = $1
+`
+
+func (q *Queries) ListSubmissionTopicIDs(ctx context.Context, submissionID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listSubmissionTopicIDs, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var topic_id uuid.UUID
+		if err := rows.Scan(&topic_id); err != nil {
+			return nil, err
+		}
+		items = append(items, topic_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockConferenceNumbering = `-- name: LockConferenceNumbering :exec
+
+SELECT pg_advisory_xact_lock(hashtext('submission_number'), hashtext(CAST($1::uuid AS text)))
+`
+
+// ---------- submissions ----------
+// Serializes number allocation per conference until the transaction ends.
+func (q *Queries) LockConferenceNumbering(ctx context.Context, conferenceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, lockConferenceNumbering, conferenceID)
+	return err
+}
+
+const nextFileVersion = `-- name: NextFileVersion :one
+
+SELECT (COALESCE(MAX(version), 0) + 1)::int FROM submission_files WHERE submission_id = $1 AND kind = $2
+`
+
+type NextFileVersionParams struct {
+	SubmissionID uuid.UUID
+	Kind         string
+}
+
+// ---------- files ----------
+func (q *Queries) NextFileVersion(ctx context.Context, arg NextFileVersionParams) (int32, error) {
+	row := q.db.QueryRow(ctx, nextFileVersion, arg.SubmissionID, arg.Kind)
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const nextSubmissionNumber = `-- name: NextSubmissionNumber :one
+SELECT (COALESCE(MAX(number), 0) + 1)::int FROM submissions WHERE conference_id = $1
+`
+
+func (q *Queries) NextSubmissionNumber(ctx context.Context, conferenceID uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, nextSubmissionNumber, conferenceID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const submissionsWithPaper = `-- name: SubmissionsWithPaper :many
+SELECT DISTINCT submission_id FROM submission_files WHERE kind = 'paper' AND submission_id = ANY($1::uuid[])
+`
+
+func (q *Queries) SubmissionsWithPaper(ctx context.Context, submissionIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, submissionsWithPaper, submissionIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var submission_id uuid.UUID
+		if err := rows.Scan(&submission_id); err != nil {
+			return nil, err
+		}
+		items = append(items, submission_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const touchSubmission = `-- name: TouchSubmission :exec
+UPDATE submissions SET updated_at = now() WHERE id = $1
+`
+
+func (q *Queries) TouchSubmission(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, touchSubmission, id)
+	return err
+}
+
+const updateSubmission = `-- name: UpdateSubmission :one
+UPDATE submissions SET title = $2, abstract = $3, keywords = $4, track_id = $5, updated_at = now()
+WHERE id = $1
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at
+`
+
+type UpdateSubmissionParams struct {
+	ID       uuid.UUID
+	Title    string
+	Abstract string
+	Keywords []string
+	TrackID  uuid.NullUUID
+}
+
+func (q *Queries) UpdateSubmission(ctx context.Context, arg UpdateSubmissionParams) (Submission, error) {
+	row := q.db.QueryRow(ctx, updateSubmission,
+		arg.ID,
+		arg.Title,
+		arg.Abstract,
+		arg.Keywords,
+		arg.TrackID,
+	)
+	var i Submission
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.TrackID,
+		&i.Number,
+		&i.Title,
+		&i.Abstract,
+		&i.Keywords,
+		&i.SubmitterID,
+		&i.Status,
+		&i.DecisionNote,
+		&i.DecidedAt,
+		&i.DecisionNotifiedAt,
+		&i.Presented,
+		&i.PresentedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const withdrawSubmission = `-- name: WithdrawSubmission :one
+UPDATE submissions SET status = 'withdrawn', updated_at = now()
+WHERE id = $1 AND status = 'submitted'
+RETURNING id, conference_id, track_id, number, title, abstract, keywords, submitter_id, status, decision_note, decided_at, decision_notified_at, presented, presented_at, created_at, updated_at
+`
+
+func (q *Queries) WithdrawSubmission(ctx context.Context, id uuid.UUID) (Submission, error) {
+	row := q.db.QueryRow(ctx, withdrawSubmission, id)
+	var i Submission
+	err := row.Scan(
+		&i.ID,
+		&i.ConferenceID,
+		&i.TrackID,
+		&i.Number,
+		&i.Title,
+		&i.Abstract,
+		&i.Keywords,
+		&i.SubmitterID,
+		&i.Status,
+		&i.DecisionNote,
+		&i.DecidedAt,
+		&i.DecisionNotifiedAt,
+		&i.Presented,
+		&i.PresentedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
 }

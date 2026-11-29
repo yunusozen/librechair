@@ -14,6 +14,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for SubDetailBlindReview.
+const (
+	SubDetailBlindReviewDouble SubDetailBlindReview = "double"
+	SubDetailBlindReviewSingle SubDetailBlindReview = "single"
+)
+
+// Valid indicates whether the value is a known member of the SubDetailBlindReview enum.
+func (e SubDetailBlindReview) Valid() bool {
+	switch e {
+	case SubDetailBlindReviewDouble:
+		return true
+	case SubDetailBlindReviewSingle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SubFileKind.
 const (
 	CameraReady   SubFileKind = "camera_ready"
@@ -37,16 +55,16 @@ func (e SubFileKind) Valid() bool {
 
 // Defines values for SubSettingsBlindReview.
 const (
-	Double SubSettingsBlindReview = "double"
-	Single SubSettingsBlindReview = "single"
+	SubSettingsBlindReviewDouble SubSettingsBlindReview = "double"
+	SubSettingsBlindReviewSingle SubSettingsBlindReview = "single"
 )
 
 // Valid indicates whether the value is a known member of the SubSettingsBlindReview enum.
 func (e SubSettingsBlindReview) Valid() bool {
 	switch e {
-	case Double:
+	case SubSettingsBlindReviewDouble:
 		return true
-	case Single:
+	case SubSettingsBlindReviewSingle:
 		return true
 	default:
 		return false
@@ -115,14 +133,16 @@ type SubAuthorInput struct {
 
 // SubDetail defines model for SubDetail.
 type SubDetail struct {
-	Abstract            string             `json:"abstract"`
-	Authors             []SubAuthor        `json:"authors"`
-	CameraReadyDeadline *time.Time         `json:"cameraReadyDeadline"`
-	ConferenceAcronym   string             `json:"conferenceAcronym"`
-	ConferenceId        openapi_types.UUID `json:"conferenceId"`
-	ConferenceName      string             `json:"conferenceName"`
-	ConferenceSlug      string             `json:"conferenceSlug"`
-	CreatedAt           time.Time          `json:"createdAt"`
+	Abstract            string               `json:"abstract"`
+	AllowSupplementary  bool                 `json:"allowSupplementary"`
+	Authors             []SubAuthor          `json:"authors"`
+	BlindReview         SubDetailBlindReview `json:"blindReview"`
+	CameraReadyDeadline *time.Time           `json:"cameraReadyDeadline"`
+	ConferenceAcronym   string               `json:"conferenceAcronym"`
+	ConferenceId        openapi_types.UUID   `json:"conferenceId"`
+	ConferenceName      string               `json:"conferenceName"`
+	ConferenceSlug      string               `json:"conferenceSlug"`
+	CreatedAt           time.Time            `json:"createdAt"`
 
 	// DecisionNote Shown to authors once a decision is made
 	DecisionNote string `json:"decisionNote"`
@@ -131,6 +151,7 @@ type SubDetail struct {
 	Files              []SubFile          `json:"files"`
 	Id                 openapi_types.UUID `json:"id"`
 	Keywords           []string           `json:"keywords"`
+	MaxUploadMb        int                `json:"maxUploadMb"`
 	Number             int                `json:"number"`
 	Permissions        SubPermissions     `json:"permissions"`
 	Status             SubStatus          `json:"status"`
@@ -140,8 +161,12 @@ type SubDetail struct {
 	Topics             []SubNamed         `json:"topics"`
 	Track              *SubNamed          `json:"track"`
 	UpdatedAt          time.Time          `json:"updatedAt"`
+	ViewerIsAuthor     bool               `json:"viewerIsAuthor"`
 	ViewerIsChair      bool               `json:"viewerIsChair"`
 }
+
+// SubDetailBlindReview defines model for SubDetail.BlindReview.
+type SubDetailBlindReview string
 
 // SubFile defines model for SubFile.
 type SubFile struct {

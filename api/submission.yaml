@@ -141,6 +141,7 @@ paths:
             schema:
               type: object
               required: [kind, file]
+              description: Supplementary files may be PDF or ZIP; paper and camera-ready must be PDF.
               properties:
                 kind: { $ref: '#/components/schemas/SubFileKind' }
                 file: { type: string, format: binary }
@@ -320,7 +321,7 @@ components:
 
     SubDetail:
       type: object
-      required: [id, conferenceId, conferenceSlug, conferenceAcronym, conferenceName, timezone, number, title, abstract, keywords, topics, authors, status, decisionNote, files, permissions, viewerIsChair, createdAt, updatedAt]
+      required: [id, conferenceId, conferenceSlug, conferenceAcronym, conferenceName, timezone, number, title, abstract, keywords, topics, authors, status, decisionNote, files, permissions, viewerIsChair, viewerIsAuthor, maxUploadMb, allowSupplementary, blindReview, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         conferenceId: { type: string, format: uuid }
@@ -351,5 +352,9 @@ components:
           items: { $ref: '#/components/schemas/SubFile' }
         permissions: { $ref: '#/components/schemas/SubPermissions' }
         viewerIsChair: { type: boolean }
+        viewerIsAuthor: { type: boolean }
+        maxUploadMb: { type: integer }
+        allowSupplementary: { type: boolean }
+        blindReview: { type: string, enum: [single, double] }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }

@@ -31,6 +31,7 @@ func NewModule(svc *Service, q *queue.Queue, bus *events.Bus) *Module {
 		return svc.sendSystem(ctx, "password_changed", e.Email, map[string]any{"Name": e.Name, "Link": svc.cfg.SiteURL + "/forgot-password"})
 	})
 	subscribeConference(svc, bus)
+	subscribeSubmission(svc, bus)
 	return &Module{Service: svc}
 }
 
@@ -84,5 +85,52 @@ func subscribeConference(svc *Service, bus *events.Bus) {
 			return nil
 		}
 		return svc.CopyTemplates(ctx, e.SourceID, e.NewID)
+	})
+}
+
+func subscribeSubmission(svc *Service, bus *events.Bus) {
+	ids := func(conf, sub uuid.UUID) (uuid.NullUUID, uuid.NullUUID) {
+		return uuid.NullUUID{UUID: conf, Valid: true}, uuid.NullUUID{UUID: sub, Valid: true}
+	}
+	link := func(sub uuid.UUID) string { return svc.cfg.SiteURL + "/submissions/" + sub.String() }
+
+	events.Subscribe(bus, "notification", func(ctx context.Context, e events.SubmissionCreated) error {
+		conf, sub := ids(e.ConferenceID, e.SubmissionID)
+		return svc.sendTo(ctx, "submission_received", conf, sub, e.Recipients, map[string]any{
+			"ConferenceName": e.ConferenceName, "Acronym": e.Acronym, "Number": e.Number, "Title": e.Title,
+			"AuthorNames": e.AuthorNames, "SubmitterName": e.SubmitterName, "Link": link(e.SubmissionID),
+		})
+	})
+	events.Subscribe(bus, "notification", func(ctx context.Context, e events.SubmissionUpdated) error {
+		conf, sub := ids(e.ConferenceID, e.SubmissionID)
+		return svc.sendTo(ctx, "submission_updated", conf, sub, e.Recipients, map[string]any{
+			"Acronym": e.Acronym, "Number": e.Number, "Title": e.Title, "Link": link(e.SubmissionID),
+		})
+	})
+	events.Subscribe(bus, "notification", func(ctx context.Context, e events.SubmissionWithdrawn) error {
+		conf, sub := ids(e.ConferenceID, e.SubmissionID)
+		data := func() map[string]any {
+			return map[string]any{"Acronym": e.Acronym, "Number": e.Number, "Title": e.Title, "Link": link(e.SubmissionID)}
+		}
+		var emails []Email
+		for key, to := range map[string][]string{"submission_withdrawn": e.Recipients, "submission_withdrawn_chair": e.ChairEmails} {
+			m, ok, err := svc.compose(ctx, key, conf, sub, to, data())
+			if err != nil {
+				return err
+			}
+			if ok {
+				emails = append(emails, m)
+			}
+		}
+		return svc.enqueueAll(ctx, emails)
+	})
+	events.Subscribe(bus, "notification", func(ctx context.Context, e events.PaperUploaded) error {
+		if e.Kind != "camera_ready" {
+			return nil
+		}
+		conf, sub := ids(e.ConferenceID, e.SubmissionID)
+		return svc.sendTo(ctx, "camera_ready_received", conf, sub, e.Recipients, map[string]any{
+			"Acronym": e.Acronym, "Number": e.Number, "Title": e.Title, "Version": e.Version, "Link": link(e.SubmissionID),
+		})
 	})
 }
