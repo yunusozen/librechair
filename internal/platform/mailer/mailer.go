@@ -4,8 +4,10 @@ package mailer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"github.com/wneessen/go-mail"
 
@@ -57,6 +59,15 @@ func New(cfg config.Config) Mailer {
 		return newCloudflareMailer(cfg)
 	}
 	return &smtpMailer{cfg: cfg}
+}
+
+// NewAnnouncer returns the mailer for announcements: a separate one when ANNOUNCE_MAIL_TRANSPORT
+// is set, otherwise main (so both share one provider and quota).
+func NewAnnouncer(cfg config.Config, main Mailer) Mailer {
+	if acfg, ok := cfg.AnnouncementMail(); ok {
+		return New(acfg)
+	}
+	return main
 }
 
 type logMailer struct{}
@@ -113,5 +124,21 @@ func (s *smtpMailer) Send(ctx context.Context, m Message) error {
 	if err != nil {
 		return err
 	}
-	return client.DialAndSendWithContext(ctx, msg)
+	return smtpError(client.DialAndSendWithContext(ctx, msg))
+}
+
+// smtpError maps provider throttling (e.g. Amazon SES "454 Throttling failure: Maximum sending
+// rate exceeded" or "Daily message quota exceeded") to RateLimitedError so it can be requeued.
+func smtpError(err error) error {
+	if err == nil {
+		return nil
+	}
+	var se *mail.SendError
+	if errors.As(err, &se) && (se.ErrorCode() == 421 || se.ErrorCode() == 454) {
+		lower := strings.ToLower(err.Error())
+		if strings.Contains(lower, "throttl") || strings.Contains(lower, "rate") || strings.Contains(lower, "quota") {
+			return &RateLimitedError{Detail: err.Error()}
+		}
+	}
+	return err
 }

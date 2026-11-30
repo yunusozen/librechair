@@ -53,7 +53,9 @@ type Service struct {
 	q      *db.Queries
 	queue  *queue.Queue
 	mailer mailer.Mailer
-	cfg    config.Config
+	// announcer sends throttled announcements; defaults to mailer (see SetAnnouncementMailer).
+	announcer mailer.Mailer
+	cfg       config.Config
 
 	// Set during wiring (SetDeps, SetReviews, SetAttachments); nil in tests of other modules.
 	confs       confinfo.Directory
@@ -94,8 +96,11 @@ func (s *Service) SetReviews(r reviewinfo.Reader) { s.reviews = r }
 func (s *Service) SetAttachments(a AttachmentSource) { s.attachments = a }
 
 func NewService(pool *pgxpool.Pool, q *queue.Queue, m mailer.Mailer, cfg config.Config) *Service {
-	return &Service{pool: pool, q: db.New(pool), queue: q, mailer: m, cfg: cfg}
+	return &Service{pool: pool, q: db.New(pool), queue: q, mailer: m, announcer: m, cfg: cfg}
 }
+
+// SetAnnouncementMailer routes announcements to external lists through a separate provider.
+func (s *Service) SetAnnouncementMailer(m mailer.Mailer) { s.announcer = m }
 
 // Email is a rendered message ready for the outbox.
 type Email struct {
@@ -295,7 +300,11 @@ func (w *deliverWorker) Work(ctx context.Context, job *river.Job[deliverArgs]) e
 			return fmt.Errorf("notification: resolve attachments: %w", err)
 		}
 	}
-	if err := w.svc.mailer.Send(ctx, msg); err != nil {
+	send := w.svc.mailer
+	if e.Throttled {
+		send = w.svc.announcer
+	}
+	if err := send.Send(ctx, msg); err != nil {
 		if isUndeliverable(err) {
 			// Retrying cannot help and would spend the provider's quota.
 			_ = w.svc.q.MarkEmailFailed(ctx, db.MarkEmailFailedParams{ID: e.ID, Status: "failed", Error: err.Error()})

@@ -145,6 +145,14 @@ a few days; change the values in `.env` and restart the `worker` service.
 Replies go to the conference's contact email (Reply-To). If the provider answers with a rate-limit
 error, the announcement goes back to the waiting queue instead of failing.
 
+Announcements can go through a different provider than everything else: set
+`ANNOUNCE_MAIL_TRANSPORT` (`smtp` or `cloudflare`) and the matching `ANNOUNCE_SMTP_*` (or
+`ANNOUNCE_CLOUDFLARE_ACCOUNT_ID` / `ANNOUNCE_CLOUDFLARE_EMAIL_TOKEN`) values, plus optionally
+`ANNOUNCE_MAIL_FROM`. For example, keep account and conference email on Cloudflare and send calls for
+papers through Amazon SES over SMTP (`email-smtp.<region>.amazonaws.com`, port 587, `starttls`; verify
+the sending domain with SES's DKIM records first). SMTP throttling replies (`421`/`454` with
+"throttling", "rate" or "quota") count as rate limits, so announcements are requeued rather than failed.
+
 Each announcement carries an unsubscribe link and `List-Unsubscribe` headers (one-click, RFC 8058;
 needs an `https://` `SITE_URL`). Unsubscribed and permanently bounced addresses are kept in the
 `email_suppressions` table and never receive announcements again; a list sent twice to the same

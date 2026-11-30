@@ -40,6 +40,18 @@ type Config struct {
 	CloudflareAccountID  string // for MailTransport=cloudflare
 	CloudflareEmailToken string // API token with "Email Sending: Edit"
 
+	// Announce* optionally route announcements (throttled mail to external lists) through a
+	// different provider than account and conference email. Empty AnnounceMailTransport = same mailer.
+	AnnounceMailTransport        string
+	AnnounceMailFrom             string
+	AnnounceSMTPHost             string
+	AnnounceSMTPPort             int
+	AnnounceSMTPUser             string
+	AnnounceSMTPPassword         string
+	AnnounceSMTPTLS              string
+	AnnounceCloudflareAccountID  string
+	AnnounceCloudflareEmailToken string
+
 	GotenbergURL string // PDF rendering service; empty -> use local Chrome
 	ChromePath   string
 
@@ -54,6 +66,21 @@ type Config struct {
 }
 
 func (c Config) IsDev() bool { return c.Env != "production" }
+
+// AnnouncementMail returns the config to build the announcement mailer from, and false when
+// announcements share the main mailer (ANNOUNCE_MAIL_TRANSPORT unset).
+func (c Config) AnnouncementMail() (Config, bool) {
+	if c.AnnounceMailTransport == "" {
+		return c, false
+	}
+	a := c
+	a.MailTransport = c.AnnounceMailTransport
+	a.MailFrom = c.AnnounceMailFrom
+	a.SMTPHost, a.SMTPPort, a.SMTPUser = c.AnnounceSMTPHost, c.AnnounceSMTPPort, c.AnnounceSMTPUser
+	a.SMTPPassword, a.SMTPTLS = c.AnnounceSMTPPassword, c.AnnounceSMTPTLS
+	a.CloudflareAccountID, a.CloudflareEmailToken = c.AnnounceCloudflareAccountID, c.AnnounceCloudflareEmailToken
+	return a, true
+}
 
 // AIAvailable reports whether AI reviewer assistance can run on this server.
 func (c Config) AIAvailable() bool {
@@ -91,6 +118,21 @@ func Load() (Config, error) {
 		TrustProxy:           getBool("TRUST_PROXY", false),
 		AnnounceDailyLimit:   getInt("MAIL_ANNOUNCE_DAILY_LIMIT", 100),
 		AnnouncePerMinute:    getInt("MAIL_ANNOUNCE_PER_MINUTE", 2),
+	}
+	c.AnnounceMailTransport = get("ANNOUNCE_MAIL_TRANSPORT", "")
+	c.AnnounceMailFrom = get("ANNOUNCE_MAIL_FROM", c.MailFrom)
+	c.AnnounceSMTPHost = get("ANNOUNCE_SMTP_HOST", "")
+	c.AnnounceSMTPPort = getInt("ANNOUNCE_SMTP_PORT", 587)
+	c.AnnounceSMTPUser = get("ANNOUNCE_SMTP_USER", "")
+	c.AnnounceSMTPPassword = get("ANNOUNCE_SMTP_PASSWORD", "")
+	c.AnnounceSMTPTLS = get("ANNOUNCE_SMTP_TLS", "starttls")
+	c.AnnounceCloudflareAccountID = get("ANNOUNCE_CLOUDFLARE_ACCOUNT_ID", c.CloudflareAccountID)
+	c.AnnounceCloudflareEmailToken = get("ANNOUNCE_CLOUDFLARE_EMAIL_TOKEN", c.CloudflareEmailToken)
+	if c.AnnounceMailTransport != "" && c.AnnounceMailTransport != "smtp" && c.AnnounceMailTransport != "cloudflare" {
+		return c, fmt.Errorf("ANNOUNCE_MAIL_TRANSPORT must be smtp, cloudflare or empty")
+	}
+	if c.AnnounceMailTransport == "smtp" && c.AnnounceSMTPHost == "" {
+		return c, fmt.Errorf("ANNOUNCE_SMTP_HOST is required when ANNOUNCE_MAIL_TRANSPORT=smtp")
 	}
 	c.SecureCookies = getBool("SECURE_COOKIES", !c.IsDev())
 	mailConfigured := c.SMTPHost != "" || (c.MailTransport == "cloudflare" && c.CloudflareAccountID != "" && c.CloudflareEmailToken != "")

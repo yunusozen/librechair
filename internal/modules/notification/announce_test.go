@@ -189,7 +189,7 @@ func TestAnnouncementToExternalList(t *testing.T) {
 	}
 
 	// a permanent bounce is not retried and suppresses the address
-	w.svc.mailer = bounceMailer{}
+	w.svc.announcer = bounceMailer{}
 	err = w.deliver(queued[2])
 	var cancel *river.JobCancelError
 	if !errors.As(err, &cancel) {
@@ -201,7 +201,7 @@ func TestAnnouncementToExternalList(t *testing.T) {
 	}
 
 	// non-announcement emails are untouched by suppression (account emails must still arrive)
-	w.svc.mailer = w.mail
+	w.svc.announcer = w.mail
 	if err := w.svc.sendSystem(ctx, "password_changed", "eve@uni.edu.tr", map[string]any{"Name": "Eve", "Link": "x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +270,7 @@ func TestAnnouncementFooterReplyToAndRateLimit(t *testing.T) {
 	}
 
 	// rate limited: back to waiting, not failed, and today's budget is freed
-	w.svc.mailer = rateLimitMailer{}
+	w.svc.announcer = rateLimitMailer{}
 	var cancel *river.JobCancelError
 	if err := w.deliver(ids[1]); !errors.As(err, &cancel) {
 		t.Fatalf("rate limit should cancel the job, got %v", err)

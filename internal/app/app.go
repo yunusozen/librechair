@@ -61,7 +61,10 @@ func New(cfg config.Config, pool *pgxpool.Pool, work bool) (*App, error) {
 	a.Review.Service.SetAIReader(a.AI.Service)
 	a.Submission.Service.SetConflictChecker(a.Review.Service)
 	a.AI.Service.SetConflictChecker(a.Review.Service)
-	a.Notify = notification.NewModule(notification.NewService(pool, q, mailer.New(cfg), cfg), q, bus)
+	mainMailer := mailer.New(cfg)
+	notifySvc := notification.NewService(pool, q, mainMailer, cfg)
+	notifySvc.SetAnnouncementMailer(mailer.NewAnnouncer(cfg, mainMailer))
+	a.Notify = notification.NewModule(notifySvc, q, bus)
 	a.Notify.Service.SetDeps(notification.Deps{Conferences: a.Conference.Service, Resolver: a.Conference.Resolver(),
 		Submissions: a.Submission.Service, People: a.Identity.Service})
 	a.Notify.Service.SetReviews(a.Review.Service)
