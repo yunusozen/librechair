@@ -62,3 +62,10 @@ SELECT * FROM users WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListSiteAdminEmails :many
 SELECT email FROM users WHERE is_site_admin AND is_active ORDER BY email;
+
+-- name: ListAdminUsers :many
+SELECT id, email, first_name, last_name, title, affiliation, country, is_site_admin, is_active, email_verified_at, created_at, last_login_at
+FROM users
+WHERE sqlc.arg(search)::text = '' OR strpos(lower(first_name || ' ' || last_name || ' ' || email::text || ' ' || affiliation || ' ' || country), lower(sqlc.arg(search)::text)) > 0
+ORDER BY created_at DESC, id DESC
+LIMIT 51 OFFSET sqlc.arg(page_offset)::integer;
