@@ -310,6 +310,67 @@ func (q *Queries) InvalidateUserTokens(ctx context.Context, arg InvalidateUserTo
 	return err
 }
 
+const listAdminUsers = `-- name: ListAdminUsers :many
+SELECT id, email, first_name, last_name, title, affiliation, country, is_site_admin, is_active, email_verified_at, created_at, last_login_at
+FROM users
+WHERE $1::text = '' OR strpos(lower(first_name || ' ' || last_name || ' ' || email::text || ' ' || affiliation || ' ' || country), lower($1::text)) > 0
+ORDER BY created_at DESC, id DESC
+LIMIT 51 OFFSET $2::integer
+`
+
+type ListAdminUsersParams struct {
+	Search     string
+	PageOffset int32
+}
+
+type ListAdminUsersRow struct {
+	ID              uuid.UUID
+	Email           string
+	FirstName       string
+	LastName        string
+	Title           string
+	Affiliation     string
+	Country         string
+	IsSiteAdmin     bool
+	IsActive        bool
+	EmailVerifiedAt *time.Time
+	CreatedAt       time.Time
+	LastLoginAt     *time.Time
+}
+
+func (q *Queries) ListAdminUsers(ctx context.Context, arg ListAdminUsersParams) ([]ListAdminUsersRow, error) {
+	rows, err := q.db.Query(ctx, listAdminUsers, arg.Search, arg.PageOffset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ListAdminUsersRow{}
+	for rows.Next() {
+		var i ListAdminUsersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Email,
+			&i.FirstName,
+			&i.LastName,
+			&i.Title,
+			&i.Affiliation,
+			&i.Country,
+			&i.IsSiteAdmin,
+			&i.IsActive,
+			&i.EmailVerifiedAt,
+			&i.CreatedAt,
+			&i.LastLoginAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSiteAdminEmails = `-- name: ListSiteAdminEmails :many
 SELECT email FROM users WHERE is_site_admin AND is_active ORDER BY email
 `

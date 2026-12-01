@@ -198,6 +198,12 @@ const routes = [
   // Site administration (lazy-loaded)
   createRoute({
     getParentRoute: () => rootRoute,
+    path: "/admin/users",
+    beforeLoad: requireSiteAdmin,
+    component: lazyRouteComponent(() => import("@/features/admin/UsersPage"), "UsersPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
     path: "/admin/requests",
     beforeLoad: requireSiteAdmin,
     validateSearch: z.object({ status: z.enum(["pending", "approved", "rejected", "all"]).catch("pending").default("pending") }),

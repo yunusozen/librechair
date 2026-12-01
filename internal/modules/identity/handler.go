@@ -177,3 +177,26 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+func (h *handler) ListAdminUsers(w http.ResponseWriter, r *http.Request, params ListAdminUsersParams) {
+	search, page := "", 1
+	if params.Q != nil {
+		search = *params.Q
+	}
+	if params.Page != nil {
+		page = *params.Page
+	}
+	rows, more, err := h.svc.ListDirectory(r.Context(), search, page)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	users := make([]AdminUser, 0, len(rows))
+	for _, u := range rows {
+		users = append(users, AdminUser{Id: u.ID, Email: u.Email, FirstName: u.FirstName, LastName: u.LastName, Title: u.Title,
+			Affiliation: u.Affiliation, Country: u.Country, IsSiteAdmin: u.IsSiteAdmin, IsActive: u.IsActive,
+			EmailVerified: u.EmailVerifiedAt != nil, CreatedAt: u.CreatedAt, LastLoginAt: u.LastLoginAt})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, AdminUserPage{Users: users, HasMore: more})
+}
