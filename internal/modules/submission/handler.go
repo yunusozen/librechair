@@ -210,3 +210,9 @@ func (h *handler) ChairMarkPresented(w http.ResponseWriter, r *http.Request, slu
 	n, err := h.svc.MarkPresented(r.Context(), slug, in.SubmissionIds, in.Presented)
 	reply(w, r, http.StatusOK, map[string]int{"updated": n}, err)
 }
+
+func (h *handler) ListConferenceDirectory(w http.ResponseWriter, r *http.Request, slug Slug) {
+	out, err := h.svc.ConferenceDirectory(r.Context(), slug)
+	w.Header().Set("Cache-Control", "no-store")
+	reply(w, r, http.StatusOK, out, err)
+}

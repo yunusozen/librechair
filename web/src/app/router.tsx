@@ -77,6 +77,11 @@ const manageChildren = [
   }),
   createRoute({
     getParentRoute: () => manageRoute,
+    path: "directory",
+    component: lazyRouteComponent(() => import("@/features/chair/DirectoryPage"), "DirectoryPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
     path: "committee",
     component: lazyRouteComponent(() => import("@/features/chair/CommitteePage"), "CommitteePage"),
   }),
@@ -130,23 +135,6 @@ const manageChildren = [
     path: "clone",
     component: lazyRouteComponent(() => import("@/features/chair/ClonePage"), "ClonePage"),
   }),
-];
-
-const adminRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/admin",
-  beforeLoad: requireSiteAdmin,
-  component: lazyRouteComponent(() => import("@/features/admin/AdminLayout"), "AdminLayout"),
-});
-const adminChildren = [
-  createRoute({ getParentRoute: () => adminRoute, path: "users", component: lazyRouteComponent(() => import("@/features/admin/UsersPage"), "UsersPage") }),
-  createRoute({
-    getParentRoute: () => adminRoute,
-    path: "requests",
-    validateSearch: z.object({ status: z.enum(["pending", "approved", "rejected", "all"]).catch("pending").default("pending") }),
-    component: lazyRouteComponent(() => import("@/features/admin/RequestsListPage"), "RequestsListPage"),
-  }),
-  createRoute({ getParentRoute: () => adminRoute, path: "requests/$requestId", component: lazyRouteComponent(() => import("@/features/admin/RequestDetailPage"), "RequestDetailPage") }),
 ];
 
 const routes = [
@@ -212,7 +200,20 @@ const routes = [
   manageRoute.addChildren(manageChildren),
   createRoute({ getParentRoute: () => rootRoute, path: "/invitations/$token", component: InvitationPage }),
 
-  adminRoute.addChildren(adminChildren),
+  // Site administration (lazy-loaded)
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/requests",
+    beforeLoad: requireSiteAdmin,
+    validateSearch: z.object({ status: z.enum(["pending", "approved", "rejected", "all"]).catch("pending").default("pending") }),
+    component: lazyRouteComponent(() => import("@/features/admin/RequestsListPage"), "RequestsListPage"),
+  }),
+  createRoute({
+    getParentRoute: () => rootRoute,
+    path: "/admin/requests/$requestId",
+    beforeLoad: requireSiteAdmin,
+    component: lazyRouteComponent(() => import("@/features/admin/RequestDetailPage"), "RequestDetailPage"),
+  }),
 ];
 
 export function makeRouter(queryClient: QueryClient) {

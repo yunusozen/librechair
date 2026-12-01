@@ -10,6 +10,22 @@ tags:
   - name: submissions
   - name: chair
 paths:
+  /api/conferences/{slug}/directory:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    get:
+      operationId: listConferenceDirectory
+      tags: [chair]
+      summary: Registered users associated with this conference, for chairs and site administrators.
+      responses:
+        '200':
+          description: Conference directory
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SubDirectoryPerson' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
   /api/conferences/{slug}/submission-settings:
     parameters: [{ $ref: '#/components/parameters/Slug' }]
     get:
@@ -299,6 +315,19 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
+    SubDirectoryPerson:
+      type: object
+      required: [id, firstName, lastName, title, email, affiliation, roles]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        title: { type: string }
+        email: { type: string }
+        affiliation: { type: string }
+        roles:
+          type: array
+          items: { type: string, enum: [chair, reviewer, submitter, author] }
     ErrorResponse:
       type: object
       required: [error]

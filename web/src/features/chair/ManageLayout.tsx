@@ -2,7 +2,6 @@ import { createContext, useContext } from "react";
 import { Link, Outlet, useParams } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Award, FileBadge, Gavel, Mail, ClipboardCheck, CopyPlus, ExternalLink, FileText, LayoutDashboard, ListTree, Lock, Settings2, Sparkles, UserCheck, Users } from "lucide-react";
-import { useMe } from "@/lib/auth";
 import { ApiError, type Schemas } from "@/lib/api";
 import { Alert } from "@/components/ui/alert";
 import { PageSpinner } from "@/components/ui/spinner";
@@ -29,6 +28,7 @@ const nav = [
   { path: "settings", label: "Settings", icon: Settings2 },
   { path: "tracks", label: "Tracks & topics", icon: ListTree },
   { path: "committee", label: "Committee", icon: Users },
+  { path: "directory", label: "User directory", icon: Users },
   { path: "submissions", label: "Submissions", icon: FileText },
   { path: "assignments", label: "Assignments", icon: UserCheck },
   { path: "reviews", label: "Reviews", icon: ClipboardCheck },
@@ -46,7 +46,6 @@ function manageHref(slug: string, path: string) {
 
 export function ManageLayout() {
   const slug = useManagedSlug();
-  const me = useMe();
   const q = useQuery(settingsQuery(slug));
 
   if (q.isPending) return <PageSpinner />;
@@ -115,13 +114,6 @@ export function ManageLayout() {
                   </Link>
                 </li>
               ))}
-              {me?.isSiteAdmin && (
-                <li>
-                  <Link to="/admin/users" className="flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-2 text-sm text-muted hover:bg-brand-soft hover:text-ink">
-                    <Users className="size-4 shrink-0" aria-hidden /> User directory
-                  </Link>
-                </li>
-              )}
             </ul>
           </nav>
           <div className="min-w-0">

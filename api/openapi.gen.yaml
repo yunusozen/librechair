@@ -4,36 +4,6 @@ info:
   title: LibreChair API (generated, do not edit)
   version: 0.1.0
 paths:
-  /api/admin/users:
-    get:
-      operationId: listAdminUsers
-      tags:
-        - auth
-      summary: List registered users (site administrators only).
-      parameters:
-        - name: q
-          in: query
-          schema:
-            type: string
-            maxLength: 200
-        - name: page
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100000
-            default: 1
-      responses:
-        "200":
-          description: A page of users
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminUserPage"
-        "401":
-          $ref: "#/components/responses/Error"
-        "403":
-          $ref: "#/components/responses/Error"
   /api/auth/signup:
     post:
       operationId: signup
@@ -723,6 +693,28 @@ paths:
       responses:
         "204":
           description: Declined; chairs are notified
+  /api/conferences/{slug}/directory:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: listConferenceDirectory
+      tags:
+        - chair
+      summary: Registered users associated with this conference, for chairs and site
+        administrators.
+      responses:
+        "200":
+          description: Conference directory
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SubDirectoryPerson"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
   /api/conferences/{slug}/submission-settings:
     parameters:
       - $ref: "#/components/parameters/Slug"
@@ -2307,60 +2299,6 @@ paths:
           $ref: "#/components/responses/Error"
 components:
   schemas:
-    AdminUser:
-      type: object
-      required:
-        - id
-        - email
-        - firstName
-        - lastName
-        - title
-        - affiliation
-        - country
-        - isSiteAdmin
-        - isActive
-        - emailVerified
-        - createdAt
-      properties:
-        id:
-          type: string
-          format: uuid
-        email:
-          type: string
-        firstName:
-          type: string
-        lastName:
-          type: string
-        title:
-          type: string
-        affiliation:
-          type: string
-        country:
-          type: string
-        isSiteAdmin:
-          type: boolean
-        isActive:
-          type: boolean
-        emailVerified:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-        lastLoginAt:
-          type: string
-          format: date-time
-    AdminUserPage:
-      type: object
-      required:
-        - users
-        - hasMore
-      properties:
-        users:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdminUser"
-        hasMore:
-          type: boolean
     ErrorResponse:
       type: object
       required:
@@ -3125,6 +3063,39 @@ components:
         copyTemplates:
           type: boolean
           description: Copy email and document templates
+    SubDirectoryPerson:
+      type: object
+      required:
+        - id
+        - firstName
+        - lastName
+        - title
+        - email
+        - affiliation
+        - roles
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        title:
+          type: string
+        email:
+          type: string
+        affiliation:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+              - chair
+              - reviewer
+              - submitter
+              - author
     SubStatus:
       type: string
       enum:

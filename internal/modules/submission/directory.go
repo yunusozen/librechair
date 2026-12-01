@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"io"
+	"sort"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/librechair/librechair/internal/modules/submission/db"
+	"github.com/librechair/librechair/internal/platform/authz"
 	"github.com/librechair/librechair/internal/platform/httpx"
 	"github.com/librechair/librechair/internal/platform/subinfo"
 )
@@ -100,5 +103,82 @@ func (s *Service) toInfo(ctx context.Context, subs []db.Submission) ([]subinfo.S
 			p.TopicIDs = append(p.TopicIDs, t.TopicID)
 		}
 	}
+	return out, nil
+}
+
+// ConferenceDirectory returns registered users linked to this conference through its committee or submissions.
+func (s *Service) ConferenceDirectory(ctx context.Context, slug string) ([]SubDirectoryPerson, error) {
+	_, roles, err := authz.RequireChair(ctx, s.roles, slug)
+	if err != nil {
+		return nil, err
+	}
+	members, err := s.confs.CommitteeMembers(ctx, roles.ConferenceID)
+	if err != nil {
+		return nil, err
+	}
+	subs, err := s.ByConference(ctx, roles.ConferenceID)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, 0, len(members)+len(subs))
+	rolesByID := map[uuid.UUID]map[SubDirectoryPersonRoles]bool{}
+	add := func(id uuid.UUID, role SubDirectoryPersonRoles) {
+		if _, ok := rolesByID[id]; !ok {
+			rolesByID[id] = map[SubDirectoryPersonRoles]bool{}
+			ids = append(ids, id)
+		}
+		rolesByID[id][role] = true
+	}
+	for _, m := range members {
+		if m.IsChair {
+			add(m.UserID, Chair)
+		}
+		if m.IsPC {
+			add(m.UserID, Reviewer)
+		}
+	}
+	emailCache := map[string]uuid.UUID{}
+	for _, sub := range subs {
+		add(sub.SubmitterID, Submitter)
+		for _, a := range sub.Authors {
+			if a.UserID.Valid {
+				add(a.UserID.UUID, Author)
+				continue
+			}
+			email := strings.ToLower(strings.TrimSpace(a.Email))
+			id, seen := emailCache[email]
+			if !seen {
+				user, e := s.people.UserByEmail(ctx, email)
+				if e != nil && !errors.Is(e, httpx.ErrNotFound) {
+					return nil, e
+				}
+				if e == nil {
+					id = user.ID
+				}
+				emailCache[email] = id
+			}
+			if id != uuid.Nil {
+				add(id, Author)
+			}
+		}
+	}
+	people, err := s.people.UsersByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SubDirectoryPerson, 0, len(people))
+	for id, u := range people {
+		person := SubDirectoryPerson{Id: id, Email: u.Email, FirstName: u.FirstName, LastName: u.LastName, Title: u.Title, Affiliation: u.Affiliation, Roles: []SubDirectoryPersonRoles{}}
+		for _, role := range []SubDirectoryPersonRoles{Chair, Reviewer, Submitter, Author} {
+			if rolesByID[id][role] {
+				person.Roles = append(person.Roles, role)
+			}
+		}
+		out = append(out, person)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := strings.ToLower(out[i].LastName+" "+out[i].FirstName+" "+out[i].Email), strings.ToLower(out[j].LastName+" "+out[j].FirstName+" "+out[j].Email)
+		return a < b
+	})
 	return out, nil
 }

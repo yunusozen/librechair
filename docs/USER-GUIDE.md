@@ -22,6 +22,7 @@ and your email and document templates are copied; all deadlines move by the same
   mode (double-blind recommended), reviewers per paper, upload limit, whether authors see the reviews,
   reminder timing, AI assistance, who receives certificates.
 - **Tracks & topics**: authors choose a track and tag topics; reviewers declare expertise in topics.
+- **User directory**: browse registered users connected to this conference as chairs, reviewers, submitters or authors. Accounts with no recorded connection do not appear.
 - **Committee**: invite PC members (one per line, `Name <email>`); they get an email with a link.
   Give reviewers expertise topics and an optional review limit.
 - **Documents**: adjust the acceptance letter and certificate templates, upload a letterhead or frame
@@ -83,7 +84,3 @@ this conference's announcement). The emails then go out gradually under the serv
 the progress is shown on the same page. Every announcement carries an unsubscribe link: place it
 yourself with `{{.UnsubscribeURL}}` (e.g. in your own language), otherwise a standard English footer
 is added. Replies go to the conference's contact email.
-
-## Site administration: user directory
-
-Site administrators can open **Admin → User directory** to browse all registered accounts, including unverified and inactive accounts. Search by name, email, affiliation or country. The directory shows verification and account status, registration date and last sign-in. Only site administrators can access it.

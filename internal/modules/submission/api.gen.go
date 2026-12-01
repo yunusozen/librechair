@@ -32,6 +32,30 @@ func (e SubDetailBlindReview) Valid() bool {
 	}
 }
 
+// Defines values for SubDirectoryPersonRoles.
+const (
+	Author    SubDirectoryPersonRoles = "author"
+	Chair     SubDirectoryPersonRoles = "chair"
+	Reviewer  SubDirectoryPersonRoles = "reviewer"
+	Submitter SubDirectoryPersonRoles = "submitter"
+)
+
+// Valid indicates whether the value is a known member of the SubDirectoryPersonRoles enum.
+func (e SubDirectoryPersonRoles) Valid() bool {
+	switch e {
+	case Author:
+		return true
+	case Chair:
+		return true
+	case Reviewer:
+		return true
+	case Submitter:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SubFileKind.
 const (
 	CameraReady   SubFileKind = "camera_ready"
@@ -216,6 +240,20 @@ type SubDetail struct {
 // SubDetailBlindReview defines model for SubDetail.BlindReview.
 type SubDetailBlindReview string
 
+// SubDirectoryPerson defines model for SubDirectoryPerson.
+type SubDirectoryPerson struct {
+	Affiliation string                    `json:"affiliation"`
+	Email       string                    `json:"email"`
+	FirstName   string                    `json:"firstName"`
+	Id          openapi_types.UUID        `json:"id"`
+	LastName    string                    `json:"lastName"`
+	Roles       []SubDirectoryPersonRoles `json:"roles"`
+	Title       string                    `json:"title"`
+}
+
+// SubDirectoryPersonRoles defines model for SubDirectoryPerson.Roles.
+type SubDirectoryPersonRoles string
+
 // SubFile defines model for SubFile.
 type SubFile struct {
 	ContentType  string             `json:"contentType"`
@@ -379,6 +417,9 @@ type ServerInterface interface {
 	// visible to them. Accepted papers also get their acceptance letter (document module). Re-notifying is allowed.
 	// (POST /api/conferences/{slug}/decisions/notify)
 	ChairNotifyDecisions(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ListConferenceDirectory Registered users associated with this conference, for chairs and site administrators.
+	// (GET /api/conferences/{slug}/directory)
+	ListConferenceDirectory(w http.ResponseWriter, r *http.Request, slug Slug)
 	// ChairMarkPresented Mark accepted papers as presented (or not) after the conference. Only accepted papers (409 otherwise).
 	// (POST /api/conferences/{slug}/presented)
 	ChairMarkPresented(w http.ResponseWriter, r *http.Request, slug Slug)
@@ -434,6 +475,12 @@ func (_ Unimplemented) ChairSetDecisions(w http.ResponseWriter, r *http.Request,
 // visible to them. Accepted papers also get their acceptance letter (document module). Re-notifying is allowed.
 // (POST /api/conferences/{slug}/decisions/notify)
 func (_ Unimplemented) ChairNotifyDecisions(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ListConferenceDirectory Registered users associated with this conference, for chairs and site administrators.
+// (GET /api/conferences/{slug}/directory)
+func (_ Unimplemented) ListConferenceDirectory(w http.ResponseWriter, r *http.Request, slug Slug) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -577,6 +624,32 @@ func (siw *ServerInterfaceWrapper) ChairNotifyDecisions(w http.ResponseWriter, r
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ChairNotifyDecisions(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConferenceDirectory operation middleware
+func (siw *ServerInterfaceWrapper) ListConferenceDirectory(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConferenceDirectory(w, r, slug)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -973,6 +1046,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/conferences/{slug}/directory", wrapper.ListConferenceDirectory)
+	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/conferences/{slug}/submission-settings", wrapper.GetSubmissionSettings)
 	})

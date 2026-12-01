@@ -4,37 +4,13 @@
 package identity
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
-
-// AdminUser defines model for AdminUser.
-type AdminUser struct {
-	Affiliation   string             `json:"affiliation"`
-	Country       string             `json:"country"`
-	CreatedAt     time.Time          `json:"createdAt"`
-	Email         string             `json:"email"`
-	EmailVerified bool               `json:"emailVerified"`
-	FirstName     string             `json:"firstName"`
-	Id            openapi_types.UUID `json:"id"`
-	IsActive      bool               `json:"isActive"`
-	IsSiteAdmin   bool               `json:"isSiteAdmin"`
-	LastLoginAt   *time.Time         `json:"lastLoginAt,omitempty"`
-	LastName      string             `json:"lastName"`
-	Title         string             `json:"title"`
-}
-
-// AdminUserPage defines model for AdminUserPage.
-type AdminUserPage struct {
-	HasMore bool        `json:"hasMore"`
-	Users   []AdminUser `json:"users"`
-}
 
 // ChangePasswordRequest defines model for ChangePasswordRequest.
 type ChangePasswordRequest struct {
@@ -114,12 +90,6 @@ type TokenRequest struct {
 // Error defines model for Error.
 type Error = ErrorResponse
 
-// ListAdminUsersParams defines parameters for ListAdminUsers.
-type ListAdminUsersParams struct {
-	Q    *string `form:"q,omitempty" json:"q,omitempty"`
-	Page *int    `form:"page,omitempty" json:"page,omitempty"`
-}
-
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
 type LoginJSONRequestBody = LoginRequest
 
@@ -146,9 +116,6 @@ type VerifyEmailJSONRequestBody = TokenRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// ListAdminUsers List registered users (site administrators only).
-	// (GET /api/admin/users)
-	ListAdminUsers(w http.ResponseWriter, r *http.Request, params ListAdminUsersParams)
 
 	// (POST /api/auth/login)
 	Login(w http.ResponseWriter, r *http.Request)
@@ -183,12 +150,6 @@ type ServerInterface interface {
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
-
-// ListAdminUsers List registered users (site administrators only).
-// (GET /api/admin/users)
-func (_ Unimplemented) ListAdminUsers(w http.ResponseWriter, r *http.Request, params ListAdminUsersParams) {
-	w.WriteHeader(http.StatusNotImplemented)
-}
 
 // (POST /api/auth/login)
 func (_ Unimplemented) Login(w http.ResponseWriter, r *http.Request) {
@@ -249,52 +210,6 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
-
-// ListAdminUsers operation middleware
-func (siw *ServerInterfaceWrapper) ListAdminUsers(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// Parameter object where we will unmarshal all parameters from the context
-	var params ListAdminUsersParams
-
-	// ------------- Optional query parameter "q" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "page" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
-		}
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.ListAdminUsers(w, r, params)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
 
 // Login operation middleware
 func (siw *ServerInterfaceWrapper) Login(w http.ResponseWriter, r *http.Request) {
@@ -550,9 +465,6 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	r.Group(func(r chi.Router) {
-		r.Get(options.BaseURL+"/api/admin/users", wrapper.ListAdminUsers)
-	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/auth/signup", wrapper.Signup)
 	})
