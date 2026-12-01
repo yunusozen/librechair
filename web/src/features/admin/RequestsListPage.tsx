@@ -29,7 +29,6 @@ export function RequestsListPage() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Site administration" title="Conference requests" description="Review requests to host a conference on this LibreChair site." />
-      <Link to="/admin/users" className="inline-block text-sm font-medium text-brand hover:underline">User directory →</Link>
       <Tabs<RequestTab>
         label="Filter by status"
         value={status}

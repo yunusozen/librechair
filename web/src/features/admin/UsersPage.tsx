@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { Users } from "lucide-react";
 import { call, client } from "@/lib/api";
@@ -24,7 +23,6 @@ export function UsersPage() {
   return (
     <div className="space-y-6">
       <PageHeader eyebrow="Site administration" title="User directory" description="Browse registered accounts across the site." />
-      <Link to="/admin/requests" className="inline-block text-sm font-medium text-brand hover:underline">← Conference requests</Link>
       <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); setSearch(input.trim()); setPage(1); }}>
         <Field label="Search users" placeholder="Name, email, institution or country" value={input} maxLength={200} onChange={(e) => setInput(e.target.value)} className="w-full sm:max-w-md" />
         <Button type="submit">Search</Button>

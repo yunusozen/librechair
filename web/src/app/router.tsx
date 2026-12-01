@@ -132,6 +132,23 @@ const manageChildren = [
   }),
 ];
 
+const adminRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/admin",
+  beforeLoad: requireSiteAdmin,
+  component: lazyRouteComponent(() => import("@/features/admin/AdminLayout"), "AdminLayout"),
+});
+const adminChildren = [
+  createRoute({ getParentRoute: () => adminRoute, path: "users", component: lazyRouteComponent(() => import("@/features/admin/UsersPage"), "UsersPage") }),
+  createRoute({
+    getParentRoute: () => adminRoute,
+    path: "requests",
+    validateSearch: z.object({ status: z.enum(["pending", "approved", "rejected", "all"]).catch("pending").default("pending") }),
+    component: lazyRouteComponent(() => import("@/features/admin/RequestsListPage"), "RequestsListPage"),
+  }),
+  createRoute({ getParentRoute: () => adminRoute, path: "requests/$requestId", component: lazyRouteComponent(() => import("@/features/admin/RequestDetailPage"), "RequestDetailPage") }),
+];
+
 const routes = [
   createRoute({ getParentRoute: () => rootRoute, path: "/", component: HomePage }),
   createRoute({
@@ -195,26 +212,7 @@ const routes = [
   manageRoute.addChildren(manageChildren),
   createRoute({ getParentRoute: () => rootRoute, path: "/invitations/$token", component: InvitationPage }),
 
-  // Site administration (lazy-loaded)
-  createRoute({
-    getParentRoute: () => rootRoute,
-    path: "/admin/users",
-    beforeLoad: requireSiteAdmin,
-    component: lazyRouteComponent(() => import("@/features/admin/UsersPage"), "UsersPage"),
-  }),
-  createRoute({
-    getParentRoute: () => rootRoute,
-    path: "/admin/requests",
-    beforeLoad: requireSiteAdmin,
-    validateSearch: z.object({ status: z.enum(["pending", "approved", "rejected", "all"]).catch("pending").default("pending") }),
-    component: lazyRouteComponent(() => import("@/features/admin/RequestsListPage"), "RequestsListPage"),
-  }),
-  createRoute({
-    getParentRoute: () => rootRoute,
-    path: "/admin/requests/$requestId",
-    beforeLoad: requireSiteAdmin,
-    component: lazyRouteComponent(() => import("@/features/admin/RequestDetailPage"), "RequestDetailPage"),
-  }),
+  adminRoute.addChildren(adminChildren),
 ];
 
 export function makeRouter(queryClient: QueryClient) {
