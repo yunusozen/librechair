@@ -57,11 +57,12 @@ function toForm(s: Schemas["ConfSettings"]): Form {
   };
 }
 
-function toInput(v: Form, status: Input["status"]): Input {
+// Status is left out on purpose: the server keeps the current phase, so saving a form that was
+// opened before a phase change (another tab, another chair) cannot revert it.
+function toInput(v: Form): Input {
   const tz = v.timezone;
   return {
     ...v,
-    status,
     startDate: dayOrNull(v.startDate),
     endDate: dayOrNull(v.endDate),
     notificationDate: dayOrNull(v.notificationDate),
@@ -94,7 +95,7 @@ export function SettingsPage() {
       return;
     }
     try {
-      const data = await call(client.PUT("/api/conferences/{slug}/settings", { params: { path: { slug } }, body: toInput(v, s.status) }));
+      const data = await call(client.PUT("/api/conferences/{slug}/settings", { params: { path: { slug } }, body: toInput(v) }));
       qc.setQueryData(keys.settings(slug), data);
       qc.invalidateQueries({ queryKey: keys.conference(slug) });
       qc.invalidateQueries({ queryKey: keys.publicList });

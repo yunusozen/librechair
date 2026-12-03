@@ -502,8 +502,10 @@ type ConfSettingsInput struct {
 	ReviewDeadline        *time.Time                             `json:"reviewDeadline"`
 	ReviewersPerPaper     int                                    `json:"reviewersPerPaper"`
 	StartDate             *openapi_types.Date                    `json:"startDate"`
-	Status                ConfStatus                             `json:"status"`
-	SubmissionDeadline    *time.Time                             `json:"submissionDeadline"`
+
+	// Status Omit to keep the current phase. Only phase controls should send it, so a stale settings form cannot revert the phase.
+	Status             *ConfStatus `json:"status,omitempty"`
+	SubmissionDeadline *time.Time  `json:"submissionDeadline"`
 
 	// Timezone IANA zone used to display deadlines
 	Timezone string `json:"timezone"`

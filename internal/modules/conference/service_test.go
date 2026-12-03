@@ -276,7 +276,7 @@ func TestResolverAndSettings(t *testing.T) {
 		t.Fatalf("expected field errors, got %v", err)
 	}
 	in = settingsInput(st)
-	in.Status = conference.Open
+	in.Status = ptr(conference.Open)
 	in.SubmissionDeadline = &sub
 	in.Timezone = "America/New_York"
 	upd, err := e.svc.UpdateSettings(chairCtx, c.Slug, in)
@@ -291,6 +291,15 @@ func TestResolverAndSettings(t *testing.T) {
 	if len(list) != 1 {
 		t.Fatalf("public list: %d", len(list))
 	}
+	// A settings save that omits status (the settings form, possibly opened while still a draft)
+	// must keep the current phase rather than revert it.
+	stale := settingsInput(st)
+	stale.SubmissionDeadline, stale.Timezone = &sub, "America/New_York"
+	stale.Location = "Online"
+	if upd, err := e.svc.UpdateSettings(chairCtx, c.Slug, stale); err != nil || upd.Status != conference.Open || upd.Location != "Online" {
+		t.Fatalf("save without status reverted the phase: %+v %v", upd, err)
+	}
+	in.Status = nil
 	past := time.Now().Add(-time.Hour)
 	in.SubmissionDeadline = &past
 	if upd, _ := e.svc.UpdateSettings(chairCtx, c.Slug, in); upd.Status != conference.Open {
@@ -299,7 +308,7 @@ func TestResolverAndSettings(t *testing.T) {
 	if pub, _ := e.svc.GetPublic(context.Background(), c.Slug); pub.Summary.IsSubmissionOpen {
 		t.Fatal("submission should be closed after the deadline")
 	}
-	in.Status = conference.Archived
+	in.Status = ptr(conference.Archived)
 	_, _ = e.svc.UpdateSettings(chairCtx, c.Slug, in)
 	if list, _ := e.svc.ListPublic(context.Background()); len(list) != 0 {
 		t.Fatal("archived conference listed publicly")
@@ -310,7 +319,7 @@ func settingsInput(s conference.ConfSettings) conference.ConfSettingsInput {
 	return conference.ConfSettingsInput{Name: s.Name, Acronym: s.Acronym, Description: s.Description, Website: s.Website,
 		Location: s.Location, ContactEmail: s.ContactEmail, OrganizerInstitution: s.OrganizerInstitution, StartDate: s.StartDate,
 		EndDate: s.EndDate, SubmissionDeadline: s.SubmissionDeadline, ReviewDeadline: s.ReviewDeadline, NotificationDate: s.NotificationDate,
-		CameraReadyDeadline: s.CameraReadyDeadline, Timezone: s.Timezone, Status: s.Status,
+		CameraReadyDeadline: s.CameraReadyDeadline, Timezone: s.Timezone,
 		BlindReview: conference.ConfSettingsInputBlindReview(s.BlindReview), ReviewersPerPaper: s.ReviewersPerPaper,
 		MaxUploadMb: s.MaxUploadMb, AllowSupplementary: s.AllowSupplementary, AuthorsSeeReviews: s.AuthorsSeeReviews,
 		PcSeeOtherReviews: s.PcSeeOtherReviews, BiddingOpen: s.BiddingOpen, ReminderDaysBefore: s.ReminderDaysBefore,

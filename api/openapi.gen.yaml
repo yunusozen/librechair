@@ -2708,7 +2708,6 @@ components:
         - contactEmail
         - organizerInstitution
         - timezone
-        - status
         - blindReview
         - reviewersPerPaper
         - maxUploadMb
@@ -2764,7 +2763,10 @@ components:
           description: IANA zone used to display deadlines
           e.g. Europe/Istanbul: null
         status:
-          $ref: "#/components/schemas/ConfStatus"
+          description: Omit to keep the current phase. Only phase controls should send it,
+            so a stale settings form cannot revert the phase.
+          allOf:
+            - $ref: "#/components/schemas/ConfStatus"
         blindReview:
           type: string
           enum:
@@ -2806,6 +2808,7 @@ components:
           required:
             - id
             - slug
+            - status
             - aiAvailable
             - tracks
             - topics
@@ -2814,6 +2817,8 @@ components:
             id:
               type: string
               format: uuid
+            status:
+              $ref: "#/components/schemas/ConfStatus"
             slug:
               type: string
             seriesId:

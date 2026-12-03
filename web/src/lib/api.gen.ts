@@ -1881,7 +1881,8 @@ export interface components {
             cameraReadyDeadline?: string | null;
             /** @description IANA zone used to display deadlines */
             timezone: string;
-            status: components["schemas"]["ConfStatus"];
+            /** @description Omit to keep the current phase. Only phase controls should send it, so a stale settings form cannot revert the phase. */
+            status?: components["schemas"]["ConfStatus"];
             /** @enum {string} */
             blindReview: "single" | "double";
             reviewersPerPaper: number;
@@ -1899,6 +1900,7 @@ export interface components {
         ConfSettings: components["schemas"]["ConfSettingsInput"] & {
             /** Format: uuid */
             id: string;
+            status: components["schemas"]["ConfStatus"];
             slug: string;
             /** Format: uuid */
             seriesId?: string | null;

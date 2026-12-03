@@ -542,7 +542,6 @@ components:
         - contactEmail
         - organizerInstitution
         - timezone
-        - status
         - blindReview
         - reviewersPerPaper
         - maxUploadMb
@@ -569,7 +568,9 @@ components:
         notificationDate: { type: string, format: date, nullable: true }
         cameraReadyDeadline: { type: string, format: date-time, nullable: true }
         timezone: { type: string, description: IANA zone used to display deadlines, e.g. Europe/Istanbul }
-        status: { $ref: '#/components/schemas/ConfStatus' }
+        status:
+          description: Omit to keep the current phase. Only phase controls should send it, so a stale settings form cannot revert the phase.
+          allOf: [{ $ref: '#/components/schemas/ConfStatus' }]
         blindReview: { type: string, enum: [single, double] }
         reviewersPerPaper: { type: integer, minimum: 1, maximum: 10 }
         maxUploadMb: { type: integer, minimum: 1, maximum: 100 }
@@ -585,9 +586,10 @@ components:
       allOf:
         - $ref: '#/components/schemas/ConfSettingsInput'
         - type: object
-          required: [id, slug, aiAvailable, tracks, topics, createdAt]
+          required: [id, slug, status, aiAvailable, tracks, topics, createdAt]
           properties:
             id: { type: string, format: uuid }
+            status: { $ref: '#/components/schemas/ConfStatus' }
             slug: { type: string }
             seriesId: { type: string, format: uuid, nullable: true }
             seriesName: { type: string, nullable: true }

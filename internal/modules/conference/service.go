@@ -694,8 +694,13 @@ func (s *Service) UpdateSettings(ctx context.Context, slug string, in ConfSettin
 	if _, err := time.LoadLocation(in.Timezone); err != nil || in.Timezone == "" || in.Timezone == "Local" {
 		fields["timezone"] = "Choose a valid time zone, e.g. Europe/Istanbul."
 	}
-	if !in.Status.Valid() {
-		fields["status"] = "Choose a valid status."
+	// Status is optional: the settings form omits it so that a stale form cannot revert the phase.
+	status := cr.c.Status
+	if in.Status != nil {
+		if !in.Status.Valid() {
+			fields["status"] = "Choose a valid status."
+		}
+		status = string(*in.Status)
 	}
 	if !ConfSettingsBlindReview(in.BlindReview).Valid() {
 		fields["blindReview"] = "Choose single or double."
@@ -732,7 +737,7 @@ func (s *Service) UpdateSettings(ctx context.Context, slug string, in ConfSettin
 		ID: cr.c.ID, Name: in.Name, Acronym: in.Acronym, Description: in.Description, Website: in.Website, Location: in.Location,
 		ContactEmail: in.ContactEmail, OrganizerInstitution: in.OrganizerInstitution, StartDate: pgDate(startDate), EndDate: pgDate(endDate),
 		SubmissionDeadline: in.SubmissionDeadline, ReviewDeadline: in.ReviewDeadline, NotificationDate: pgDate(notifDate),
-		CameraReadyDeadline: in.CameraReadyDeadline, Timezone: in.Timezone, Status: string(in.Status), BlindReview: string(in.BlindReview),
+		CameraReadyDeadline: in.CameraReadyDeadline, Timezone: in.Timezone, Status: status, BlindReview: string(in.BlindReview),
 		ReviewersPerPaper: int16(in.ReviewersPerPaper), MaxUploadMb: int16(in.MaxUploadMb), AllowSupplementary: in.AllowSupplementary,
 		AuthorsSeeReviews: in.AuthorsSeeReviews, PcSeeOtherReviews: in.PcSeeOtherReviews, BiddingOpen: in.BiddingOpen,
 		ReminderDaysBefore: int16(in.ReminderDaysBefore), CertificateRecipients: string(in.CertificateRecipients),
