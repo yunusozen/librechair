@@ -4,9 +4,12 @@ package mailer
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
+	netmail "net/mail"
 	"strings"
 
 	"github.com/wneessen/go-mail"
@@ -85,6 +88,9 @@ func (s *smtpMailer) Send(ctx context.Context, m Message) error {
 	if err := msg.From(s.cfg.MailFrom); err != nil {
 		return err
 	}
+	// go-mail would build the Message-ID from os.Hostname(), which in a container is a bare id
+	// such as "3f2a9c1b"; spam filters score a non-FQDN Message-ID. Use the sender's domain.
+	msg.SetMessageIDWithValue(messageID(s.cfg.MailFrom))
 	if err := msg.To(m.To...); err != nil {
 		return err
 	}
@@ -141,4 +147,17 @@ func smtpError(err error) error {
 		}
 	}
 	return err
+}
+
+// messageID returns "<random>@<domain of from>" for use as a Message-ID value.
+func messageID(from string) string {
+	domain := "localhost.localdomain"
+	if a, err := netmail.ParseAddress(from); err == nil {
+		if i := strings.LastIndex(a.Address, "@"); i >= 0 && i < len(a.Address)-1 {
+			domain = a.Address[i+1:]
+		}
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b) + "@" + domain
 }
