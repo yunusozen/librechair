@@ -342,16 +342,16 @@ function DesktopTable({ rows, slug, tz, selected, busyIds, onToggle, onDecide, o
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line bg-paper/60 text-xs uppercase tracking-wide text-muted">
           <tr>
-            <th scope="col" className="w-10 px-3 py-2.5">
+            <th scope="col" className="w-10 px-2 py-2.5">
               <RowCheck checked={allVisibleSelected} indeterminate={someVisibleSelected} onChange={onToggleAll} label="Select all shown papers" />
             </th>
-            <th scope="col" className="px-3 py-2.5 font-medium">#</th>
-            <th scope="col" className="px-3 py-2.5 font-medium">Paper</th>
-            <th scope="col" className="px-3 py-2.5 font-medium">Reviews</th>
-            <th scope="col" className="px-3 py-2.5 font-medium">Avg</th>
-            <th scope="col" className="px-3 py-2.5 font-medium">Weighted</th>
-            <th scope="col" className="px-3 py-2.5 font-medium">Spread</th>
-            <th scope="col" className="px-3 py-2.5 font-medium">Decision</th>
+            <th scope="col" className="px-2 py-2.5 font-medium">#</th>
+            <th scope="col" className="px-2 py-2.5 font-medium">Paper</th>
+            <th scope="col" className="px-2 py-2.5 font-medium">Reviews</th>
+            <th scope="col" className="px-2 py-2.5 font-medium">Avg</th>
+            <th scope="col" className="px-2 py-2.5 font-medium">Weighted</th>
+            <th scope="col" className="px-2 py-2.5 font-medium">Spread</th>
+            <th scope="col" className="px-2 py-2.5 font-medium">Decision</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
@@ -359,26 +359,26 @@ function DesktopTable({ rows, slug, tz, selected, busyIds, onToggle, onDecide, o
             const sel = selected.has(d.submissionId);
             return (
               <tr key={d.submissionId} className={cn("align-top", sel ? "bg-brand-soft/50" : "hover:bg-paper/60", isControversial(o) && "border-l-2 border-l-danger/60")}>
-                <td className="px-3 py-3">
+                <td className="px-2 py-3">
                   <RowCheck checked={sel} onChange={(on) => onToggle(d.submissionId, on)} label={`Select paper ${d.number}`} />
                 </td>
-                <td className="px-3 py-3 font-medium tabular-nums text-muted">{d.number}</td>
-                <td className="min-w-64 max-w-md px-3 py-3">
+                <td className="px-2 py-3 font-medium tabular-nums text-muted">{d.number}</td>
+                <td className="min-w-52 max-w-md px-2 py-3">
                   <Link to={reviewPaths.paper(slug, d.submissionId)} className="font-medium hover:text-brand hover:underline">
                     {d.title}
                   </Link>
                   <p className="mt-0.5 text-xs text-muted">{d.authorNames || "—"}</p>
                   {d.trackName && <p className="mt-0.5 text-xs text-muted">Track: {d.trackName}</p>}
                 </td>
-                <td className="px-3 py-3">
+                <td className="px-2 py-3">
                   <Reviews o={o} />
                 </td>
-                <td className="whitespace-nowrap px-3 py-3 tabular-nums">{formatScore(o?.averageScore)}</td>
-                <td className="whitespace-nowrap px-3 py-3 font-medium tabular-nums">{formatScore(o?.weightedScore)}</td>
-                <td className="whitespace-nowrap px-3 py-3">
+                <td className="whitespace-nowrap px-2 py-3 tabular-nums">{formatScore(o?.averageScore)}</td>
+                <td className="whitespace-nowrap px-2 py-3 font-medium tabular-nums">{formatScore(o?.weightedScore)}</td>
+                <td className="whitespace-nowrap px-2 py-3">
                   <Spread o={o} />
                 </td>
-                <td className="min-w-72 px-3 py-3">
+                <td className="min-w-64 px-2 py-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <DecisionBadge row={d} />
                     <NotifiedBadge row={d} tz={tz} />
