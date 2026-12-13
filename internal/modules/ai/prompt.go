@@ -108,6 +108,18 @@ func resultSchema() map[string]any {
 	return obj(map[string]any{
 		"summary":   str,
 		"keyPoints": strList,
+		"tr": obj(map[string]any{
+			"summary":   str,
+			"keyPoints": strList,
+			"draft": obj(map[string]any{
+				"summary":              str,
+				"strengths":            str,
+				"weaknesses":           str,
+				"commentsToAuthors":    str,
+				"confidentialComments": str,
+			}),
+			"warnings": obj(map[string]any{"anonymity": strList, "scope": strList, "format": strList}),
+		}),
 		"draft": obj(map[string]any{
 			"summary":              str,
 			"strengths":            str,
