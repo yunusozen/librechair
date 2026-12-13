@@ -4,14 +4,14 @@ body {
   line-height: 1.55;
   color: #1f2933;
 }
-.letter { padding: 22mm 24mm 40mm; }
-.masthead { border-bottom: 2px solid #1d3b6e; padding-bottom: 5mm; margin-bottom: 9mm; }
+.letter { padding: 15mm 24mm 40mm; }
+.masthead { border-bottom: 2px solid #1d3b6e; padding-bottom: 5mm; margin-bottom: 7mm; }
 .acronym { font-size: 22pt; font-weight: 700; color: #1d3b6e; letter-spacing: 0.02em; }
 .conf-name { font-size: 12.5pt; margin-top: 1mm; }
 .conf-meta { font-size: 10pt; color: #52606d; margin-top: 1mm; }
-.date { text-align: right; color: #52606d; margin-bottom: 7mm; }
+.date { text-align: right; color: #52606d; margin-bottom: 5mm; }
 .label { font-size: 8.5pt; text-transform: uppercase; letter-spacing: 0.08em; color: #7b8794; margin-bottom: 1mm; }
-.addressee { margin-bottom: 8mm; }
+.addressee { margin-bottom: 6mm; }
 h1 {
   font-family: Georgia, "Times New Roman", "Liberation Serif", serif;
   font-weight: normal;

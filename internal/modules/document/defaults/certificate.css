@@ -34,10 +34,11 @@ h1 { font-size: 32pt; font-weight: normal; letter-spacing: 0.03em; color: #1d3b6
   justify-content: space-between;
   font-family: "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif;
 }
-.cell { width: 68mm; }
+.cell { width: 50mm; }
+.cell.signer { width: 88mm; }
 .line-value { font-size: 11pt; padding-bottom: 1.5mm; border-bottom: 0.3mm solid #9aa5b1; }
-.line-label { margin-top: 1.5mm; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #7b8794; }
+.line-label { margin-top: 1.5mm; font-size: 8pt; text-transform: uppercase; letter-spacing: 0.08em; color: #7b8794; white-space: nowrap; }
 .signature { display: block; max-height: 16mm; max-width: 55mm; margin: 0 auto 1mm; }
-.verify { width: 52mm; display: flex; flex-direction: column; align-items: flex-end; }
+.verify { width: 80mm; display: flex; flex-direction: column; align-items: flex-end; }
 .qr { width: 20mm; height: 20mm; }
-.url { margin-top: 1mm; font-size: 6.5pt; color: #7b8794; text-align: right; word-break: break-all; }
+.url { margin-top: 1mm; font-size: 6.5pt; color: #7b8794; text-align: right; white-space: nowrap; }

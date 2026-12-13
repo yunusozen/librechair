@@ -7,14 +7,14 @@
       <div class="name">{{.RecipientName}}</div>
       <p class="lead">{{if .IsPresenter}}presented the paper{{else}}co-authored the paper{{end}}</p>
       <div class="paper-title">&ldquo;{{.Paper.Title}}&rdquo;</div>
-      <p class="event">{{if .IsPresenter}}at{{else}}presented at{{end}} <strong>{{.Conference.Name}} ({{.Conference.Acronym}})</strong>{{if .Conference.Location}}, {{.Conference.Location}}{{end}}{{if .Conference.Dates}}, {{.Conference.Dates}}{{end}}.</p>
+      <p class="event">{{if .IsPresenter}}at{{else}}presented at{{end}} <strong>{{.Conference.Name}} ({{.Conference.Acronym}})</strong>{{if .Conference.Dates}}, {{.Conference.Dates}}{{end}}.</p>
 
       <div class="footer-row">
         <div class="cell">
           <div class="line-value">{{.IssueDate}}</div>
           <div class="line-label">Date of issue</div>
         </div>
-        <div class="cell">
+        <div class="cell signer">
           {{if .SignatureURL}}<img class="signature" src="{{.SignatureURL}}" alt="">{{end}}
           <div class="line-value">{{if .SignerName}}{{.SignerName}}{{else}}The Program Committee Chairs{{end}}</div>
           <div class="line-label">{{if .SignerTitle}}{{.SignerTitle}}{{else}}{{.Conference.Acronym}} Program Committee{{end}}</div>

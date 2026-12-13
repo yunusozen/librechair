@@ -289,7 +289,7 @@ func TestIssueLettersAndPublic(t *testing.T) {
 		t.Fatalf("%+v %v", res, err)
 	}
 	page := w.render.pages[0]
-	for _, want := range []string{"Ada Author, Bob Author", "Paper accepted", "10–12 April 2027", "Istanbul", "http://site/verify/", "data:image/png;base64,"} {
+	for _, want := range []string{"Ada Author, Bob Author", "Paper accepted", "10–12 April 2027", "http://site/verify/", "data:image/png;base64,"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("letter lacks %q", want)
 		}

@@ -2,7 +2,7 @@
   <header class="masthead">
     <div class="acronym">{{.Conference.Acronym}}</div>
     <div class="conf-name">{{.Conference.Name}}</div>
-    {{if or .Conference.Dates .Conference.Location}}<div class="conf-meta">{{.Conference.Dates}}{{if and .Conference.Dates .Conference.Location}} &middot; {{end}}{{.Conference.Location}}</div>{{end}}
+    {{if .Conference.Dates}}<div class="conf-meta">{{.Conference.Dates}}</div>{{end}}
   </header>
 
   <div class="date">{{.IssueDate}}</div>
@@ -23,7 +23,7 @@
 
   <p>On behalf of the Program Committee, we are pleased to inform you that the paper above has been accepted for
   presentation at <strong>{{.Conference.Name}} ({{.Conference.Acronym}})</strong>{{if .Conference.Dates}}, which will take
-  place on {{.Conference.Dates}}{{end}}{{if .Conference.Location}} in {{.Conference.Location}}{{end}}.</p>
+  place on {{.Conference.Dates}}{{end}}.</p>
 
   <p>The paper was selected through a peer-review process carried out by the members of the Program Committee.
   We congratulate you on this achievement and thank you for your contribution to the conference.</p>
