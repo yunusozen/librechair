@@ -7,7 +7,7 @@
       <div class="name">{{.RecipientName}}</div>
       <p class="lead">{{if .IsPresenter}}presented the paper{{else}}co-authored the paper{{end}}</p>
       <div class="paper-title">&ldquo;{{.Paper.Title}}&rdquo;</div>
-      <p class="event">{{if .IsPresenter}}at{{else}}presented at{{end}} <strong>{{.Conference.Name}} ({{.Conference.Acronym}})</strong>{{if .Conference.Dates}}, {{.Conference.Dates}}{{end}}.</p>
+      <p class="event">{{if .IsPresenter}}at{{else}}presented at{{end}} <strong>{{.Conference.Name}} ({{.Conference.Acronym}})</strong>{{if .Conference.Dates}}, <span class="nowrap">{{.Conference.Dates}}</span>{{end}}.</p>
 
       <div class="footer-row">
         <div class="cell">

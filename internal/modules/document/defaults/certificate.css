@@ -42,3 +42,4 @@ h1 { font-size: 32pt; font-weight: normal; letter-spacing: 0.03em; color: #1d3b6
 .verify { width: 80mm; display: flex; flex-direction: column; align-items: flex-end; }
 .qr { width: 20mm; height: 20mm; }
 .url { margin-top: 1mm; font-size: 6.5pt; color: #7b8794; text-align: right; white-space: nowrap; }
+.nowrap { white-space: nowrap; }

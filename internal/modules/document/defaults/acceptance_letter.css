@@ -44,3 +44,4 @@ p { margin: 0 0 4mm; }
 }
 .qr { width: 18mm; height: 18mm; flex: none; }
 .url { color: #52606d; word-break: break-all; }
+.nowrap { white-space: nowrap; }
