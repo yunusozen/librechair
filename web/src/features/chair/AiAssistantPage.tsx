@@ -212,14 +212,14 @@ interface RowActions {
 function ActionButtons({ item, onView, onRerun, canRun, rerunningId }: RowActions & { item: AiOverviewItem }) {
   const busy = rerunningId === item.submissionId;
   return (
-    <div className="flex flex-wrap gap-2">
-      <Button variant="secondary" className="h-8 px-3" onClick={() => onView(item)} aria-label={`View analysis of paper ${item.number}`}>
+    <div className="flex flex-nowrap gap-1.5">
+      <Button variant="secondary" className="h-8 whitespace-nowrap px-2.5" onClick={() => onView(item)} aria-label={`View analysis of paper ${item.number}`}>
         <Eye className="size-3.5" aria-hidden /> View
       </Button>
       {canRun && (
         <Button
           variant="ghost"
-          className="h-8 px-3"
+          className="h-8 whitespace-nowrap px-2.5"
           onClick={() => onRerun(item)}
           loading={busy}
           disabled={isActive(item.status)}
@@ -239,34 +239,34 @@ function DesktopTable({ items, ...actions }: RowActions & { items: AiOverviewIte
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line bg-paper/60 text-xs uppercase tracking-wide text-muted">
           <tr>
-            <th scope="col" className="px-4 py-2.5 font-medium">#</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Title</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Warnings</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Tokens in / out</th>
-            <th scope="col" className="px-4 py-2.5 font-medium">Completed</th>
-            <th scope="col" className="px-4 py-2.5 font-medium"><span className="sr-only">Actions</span></th>
+            <th scope="col" className="px-3 py-2.5 font-medium">#</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">Title</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">Status</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">Warnings</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">Tokens in / out</th>
+            <th scope="col" className="px-3 py-2.5 font-medium">Completed</th>
+            <th scope="col" className="px-3 py-2.5 font-medium"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-line">
           {items.map((i) => (
             <tr key={i.submissionId} className="align-top hover:bg-paper/60">
-              <td className="px-4 py-3 font-medium tabular-nums text-muted">{i.number}</td>
-              <td className="min-w-56 px-4 py-3">
+              <td className="px-3 py-3 font-medium tabular-nums text-muted">{i.number}</td>
+              <td className="min-w-48 px-3 py-3">
                 <span className="font-medium">{i.title}</span>
                 {i.status === "failed" && i.error && <p className="mt-0.5 line-clamp-2 text-xs text-danger">{i.error}</p>}
               </td>
-              <td className="px-4 py-3">
+              <td className="px-3 py-3">
                 <AiStatusBadge status={i.status} />
               </td>
-              <td className="px-4 py-3">
+              <td className="px-3 py-3">
                 <WarningCount n={i.warningCount} />
               </td>
-              <td className="px-4 py-3">
+              <td className="px-3 py-3">
                 <Tokens item={i} />
               </td>
-              <td className="whitespace-nowrap px-4 py-3 text-muted">{formatTimestamp(i.completedAt)}</td>
-              <td className="px-4 py-3">
+              <td className="px-3 py-3 text-muted">{formatTimestamp(i.completedAt)}</td>
+              <td className="whitespace-nowrap px-3 py-3">
                 <ActionButtons item={i} {...actions} />
               </td>
             </tr>
