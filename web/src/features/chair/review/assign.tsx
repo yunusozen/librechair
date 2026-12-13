@@ -54,6 +54,7 @@ export interface ReviewerOption {
   topicMatches: number;
   conflict: AssignmentConflict | null;
   assigned: boolean;
+  declined?: boolean;
   full: boolean;
 }
 
@@ -64,6 +65,7 @@ export function reviewerOptions(idx: AssignmentIndex, paper: { submissionId: str
   const bids = idx.bids.get(paper.submissionId);
   const conflicts = idx.conflicts.get(paper.submissionId);
   const assigned = new Set((idx.assignments.get(paper.submissionId) ?? []).filter((a) => a.status !== "declined").map((a) => a.reviewerId));
+  const declined = new Set((idx.assignments.get(paper.submissionId) ?? []).filter((a) => a.status === "declined").map((a) => a.reviewerId));
   const topics = new Set(paper.topicIds);
   const out: ReviewerOption[] = [];
   for (const r of idx.reviewers.values()) {
@@ -73,6 +75,7 @@ export function reviewerOptions(idx: AssignmentIndex, paper: { submissionId: str
       topicMatches: r.topicIds.reduce((n, t) => n + (topics.has(t) ? 1 : 0), 0),
       conflict: conflicts?.get(r.userId) ?? null,
       assigned: assigned.has(r.userId),
+      declined: declined.has(r.userId),
       full: r.maxReviews !== null && r.maxReviews !== undefined && r.load >= r.maxReviews,
     });
   }
@@ -93,6 +96,7 @@ export function optionLabel(o: ReviewerOption): string {
   parts.push(`load ${loadText(o.reviewer)}${o.full ? " (full)" : ""}`);
   if (o.conflict) parts.push(`conflict: ${o.conflict.reason || CONFLICT_SOURCE_LABELS[o.conflict.source] || o.conflict.source}`);
   else if (o.assigned) parts.push("already assigned");
+  else if (o.declined) parts.push("declined earlier, will be re-invited");
   return parts.join(" · ");
 }
 

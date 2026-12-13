@@ -71,6 +71,7 @@ export function useAssign(slug: string) {
     mutationFn: (body: { submissionId: string; reviewerId: string; dueAt?: string | null }) =>
       call(client.POST("/api/conferences/{slug}/review/assignments", { params: { path: { slug } }, body })),
     onSuccess: invalidate,
+    onError: invalidate, // e.g. "already assigned" means the page was stale
   });
 }
 

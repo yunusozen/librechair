@@ -338,7 +338,7 @@ function PaperList({ d, idx, onToast }: { d: RevAssignmentData; idx: AssignmentI
                         </span>
                       )}
                     </div>
-                    <TargetBadge active={active} target={target} />
+                    <TargetBadge active={active} target={target} pending={list.filter((a) => a.status === "pending").length} />
                   </div>
                   <div className="mt-2 flex flex-wrap items-center gap-1.5">
                     {list.map((a) => {
@@ -435,12 +435,13 @@ function PaperList({ d, idx, onToast }: { d: RevAssignmentData; idx: AssignmentI
   );
 }
 
-function TargetBadge({ active, target }: { active: number; target: number }) {
+function TargetBadge({ active, target, pending }: { active: number; target: number; pending: number }) {
   const tone = active < target ? "text-danger bg-danger-soft border-danger/20" : active > target ? "text-[#8a6320] bg-accent/10 border-accent/25" : "text-success bg-success-soft border-success/20";
   const note = active < target ? `${target - active} under target` : active > target ? `${active - target} over target` : "on target";
   return (
     <span className={cn("whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-medium tabular-nums", tone)} title={note}>
       {active} / {target}
+      {pending > 0 && <span className="font-normal opacity-80"> · {pending} pending</span>}
       <span className="sr-only"> reviewers, {note}</span>
     </span>
   );

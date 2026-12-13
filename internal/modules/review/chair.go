@@ -215,6 +215,19 @@ func (s *Service) AssignmentData(ctx context.Context, slug string) (RevAssignmen
 			}{Reason: c.Reason, Source: RevAssignmentDataConflictsSource(c.Source), SubmissionId: sub.ID, UserId: c.UserID})
 		}
 		if ca.conflicted(d, sub) {
+			// Own/conflicted paper: only the assignments this chair made themself, with the invitation
+			// status alone (no review progress), so they can see whom they invited.
+			for _, a := range d.assignments[sub.ID] {
+				if !a.AssignedBy.Valid || a.AssignedBy.UUID != ca.user.ID {
+					continue
+				}
+				st := a.Status
+				if st == stCompleted {
+					st = stAccepted
+				}
+				out.Assignments = append(out.Assignments, RevAssignmentRef{Id: a.ID, SubmissionId: sub.ID, ReviewerId: a.ReviewerID,
+					Status: RevAssignmentStatus(st), ReviewStatus: RevReviewStateNone})
+			}
 			continue
 		}
 		for uid, pref := range d.bids[sub.ID] {
@@ -274,6 +287,19 @@ func (s *Service) Assign(ctx context.Context, slug string, subID, reviewerID uui
 		}
 		if _, ok := conflictOf(sub, m.UserID, m.Email, stored); ok {
 			return errConflict
+		}
+		// A reviewer who declined earlier is invited again by reactivating the same assignment
+		// (the pair is unique), which notifies them like a new one.
+		if prev, perr := q.GetAssignmentByPair(ctx, db.GetAssignmentByPairParams{SubmissionID: sub.ID, ReviewerID: m.UserID}); perr == nil {
+			if prev.Status != stDeclined {
+				return errAlreadyAssigned
+			}
+			if a, err = q.SetAssignmentStatus(ctx, db.SetAssignmentStatusParams{ID: prev.ID, Status: stPending}); err != nil {
+				return err
+			}
+			return s.publishAssigned(ctx, tx, ca.conf, sub, a, m)
+		} else if !errors.Is(perr, pgx.ErrNoRows) {
+			return perr
 		}
 		a, err = q.CreateAssignment(ctx, db.CreateAssignmentParams{SubmissionID: sub.ID, ReviewerID: m.UserID,
 			AssignedBy: uuid.NullUUID{UUID: ca.user.ID, Valid: true}, DueAt: dueAt, AssignedAt: s.now()})
