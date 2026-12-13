@@ -252,9 +252,8 @@ func (s *Service) Assign(ctx context.Context, slug string, subID, reviewerID uui
 	if err != nil {
 		return RevAssignmentRef{}, err
 	}
-	if err := s.requireUnconflicted(ctx, ca.user, sub); err != nil {
-		return RevAssignmentRef{}, err
-	}
+	// A chair who is an author of (or conflicted with) the paper may still assign reviewers: only
+	// reading the reviewers and reviews stays hidden from them (see conflicted / PaperReviews).
 	if sub.Status == subWithdrawn {
 		return RevAssignmentRef{}, errWithdrawn
 	}

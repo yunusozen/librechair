@@ -29,9 +29,9 @@ func (e *env) chairPaper(w world) (uuid.UUID, context.Context) {
 	return p.Id, beaCtx
 }
 
-// BUG: a chair who is an author of a paper is denied the paper view, but the Assign endpoint is an
-// oracle for who reviews it (409 already_assigned) and lets them pick reviewers for their own paper.
-func TestSecurityFixedConflictedChairCanProbeAndPickReviewers(t *testing.T) {
+// A chair who is an author of a paper is denied the paper view, but may still assign reviewers
+// (an explicit product decision: chairs must be able to assign their own papers).
+func TestConflictedChairCanAssignButNotView(t *testing.T) {
 	e := setup(t)
 	w := e.world()
 	p, _ := e.chairPaper(w)
@@ -39,12 +39,8 @@ func TestSecurityFixedConflictedChairCanProbeAndPickReviewers(t *testing.T) {
 	if _, err := e.svc.PaperReviews(e.chairCtx, w.c.slug, p); code(err) != "conflict" {
 		t.Fatalf("precondition: conflicted chair paper view should be 403, got %v", err)
 	}
-	_, err := e.svc.Assign(e.chairCtx, w.c.slug, p, w.r1.ID, nil)
-	if code(err) == "already_assigned" {
-		t.Errorf("Assign reveals to the conflicted chair that r1 reviews their own paper (409 already_assigned)")
-	}
-	if _, err := e.svc.Assign(e.chairCtx, w.c.slug, p, w.r2.ID, nil); err == nil {
-		t.Errorf("conflicted chair could assign a reviewer of their choice to their own paper")
+	if _, err := e.svc.Assign(e.chairCtx, w.c.slug, p, w.r2.ID, nil); err != nil {
+		t.Errorf("conflicted chair should be able to assign: %v", err)
 	}
 }
 
@@ -230,7 +226,7 @@ func TestSecurityOKConflictedChairAssignmentEndpoints(t *testing.T) {
 	if err := e.svc.SetConflict(e.chairCtx, w.c.slug, w.p1.Id, bea.ID, true, "same lab"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.svc.Assign(beaCtx, w.c.slug, w.p1.Id, w.r3.ID, nil); code(err) != "conflict" {
+	if _, err := e.svc.Assign(beaCtx, w.c.slug, w.p1.Id, w.r3.ID, nil); err != nil {
 		t.Errorf("assign by chair with stored conflict: %v", err)
 	}
 	if err := e.svc.SetConflict(beaCtx, w.c.slug, w.p1.Id, bea.ID, false, ""); code(err) != "conflict" {

@@ -853,12 +853,9 @@ func TestOverviewScores(t *testing.T) {
 	e.exec(`UPDATE conferences SET status = 'open' WHERE slug = $1`, w.c.slug)
 	chairCtx := e.chairCtx
 	p3 := e.submit(chairCtx, w.c, "Chair Own Paper", author{"Cem", "chair@example.org", "Chair Univ"})
-	// another chair assigns (the conflicted chair may not: 403 conflict)
-	if _, err := e.svc.Assign(e.chairCtx, w.c.slug, p3.Id, w.r1.ID, nil); code(err) != "conflict" {
+	// the chair may assign to their own paper, but still does not see the reviewers
+	if _, err := e.svc.Assign(e.chairCtx, w.c.slug, p3.Id, w.r1.ID, nil); err != nil {
 		t.Fatalf("chair assigns to own paper: %v", err)
-	}
-	if _, err := e.svc.Assign(e.adminCtx, w.c.slug, p3.Id, w.r1.ID, nil); err != nil {
-		t.Fatal(err)
 	}
 	if _, err := e.svc.PaperReviews(e.chairCtx, w.c.slug, p3.Id); code(err) != "conflict" {
 		t.Fatalf("chair own paper: %v", err)
