@@ -226,6 +226,9 @@ type RevAiAssist struct {
 	Model       *string           `json:"model"`
 	Status      RevAiAssistStatus `json:"status"`
 	Summary     *string           `json:"summary"`
+
+	// Translation Turkish version of summary, key points and draft texts. Null for analyses made before translations existed.
+	Translation *RevAiTranslation `json:"translation"`
 }
 
 // RevAiAssistStatus defines model for RevAiAssist.Status.
@@ -244,6 +247,19 @@ type RevAiDraft struct {
 	Summary              string `json:"summary"`
 	TechnicalQuality     *int   `json:"technicalQuality"`
 	Weaknesses           string `json:"weaknesses"`
+}
+
+// RevAiTranslation defines model for RevAiTranslation.
+type RevAiTranslation struct {
+	Draft struct {
+		CommentsToAuthors    string `json:"commentsToAuthors"`
+		ConfidentialComments string `json:"confidentialComments"`
+		Strengths            string `json:"strengths"`
+		Summary              string `json:"summary"`
+		Weaknesses           string `json:"weaknesses"`
+	} `json:"draft"`
+	KeyPoints []string `json:"keyPoints"`
+	Summary   string   `json:"summary"`
 }
 
 // RevAssignmentData defines model for RevAssignmentData.

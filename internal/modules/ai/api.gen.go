@@ -58,6 +58,7 @@ type AiAnalysis struct {
 	SubmissionId openapi_types.UUID `json:"submissionId"`
 	Summary      *string            `json:"summary"`
 	Title        string             `json:"title"`
+	Translation  *AiTranslation     `json:"translation"`
 	Warnings     AiWarnings         `json:"warnings"`
 }
 
@@ -73,6 +74,15 @@ type AiDraft struct {
 	Strengths            string `json:"strengths"`
 	Summary              string `json:"summary"`
 	TechnicalQuality     *int   `json:"technicalQuality"`
+	Weaknesses           string `json:"weaknesses"`
+}
+
+// AiDraftText defines model for AiDraftText.
+type AiDraftText struct {
+	CommentsToAuthors    string `json:"commentsToAuthors"`
+	ConfidentialComments string `json:"confidentialComments"`
+	Strengths            string `json:"strengths"`
+	Summary              string `json:"summary"`
 	Weaknesses           string `json:"weaknesses"`
 }
 
@@ -105,6 +115,14 @@ type AiOverviewItem struct {
 
 // AiStatus defines model for AiStatus.
 type AiStatus string
+
+// AiTranslation Turkish version of the analysis texts (chairs only).
+type AiTranslation struct {
+	Draft     AiDraftText `json:"draft"`
+	KeyPoints []string    `json:"keyPoints"`
+	Summary   string      `json:"summary"`
+	Warnings  AiWarnings  `json:"warnings"`
+}
 
 // AiWarnings defines model for AiWarnings.
 type AiWarnings struct {

@@ -92,6 +92,15 @@ func normalize(r aiinfo.Result) aiinfo.Result {
 	r.Warnings.Anonymity = cleanList(r.Warnings.Anonymity)
 	r.Warnings.Scope = cleanList(r.Warnings.Scope)
 	r.Warnings.Format = cleanList(r.Warnings.Format)
+	t := &r.Tr
+	t.Summary = strings.TrimSpace(t.Summary)
+	t.KeyPoints = cleanList(t.KeyPoints)
+	for _, s := range []*string{&t.Draft.Summary, &t.Draft.Strengths, &t.Draft.Weaknesses, &t.Draft.CommentsToAuthors, &t.Draft.ConfidentialComments} {
+		*s = strings.TrimSpace(*s)
+	}
+	t.Warnings.Anonymity = cleanList(t.Warnings.Anonymity)
+	t.Warnings.Scope = cleanList(t.Warnings.Scope)
+	t.Warnings.Format = cleanList(t.Warnings.Format)
 	return r
 }
 

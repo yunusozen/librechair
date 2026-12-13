@@ -320,6 +320,10 @@ func decodeResult(row db.AiAnalysis) aiinfo.Result {
 	r.Warnings.Anonymity = nonNil(r.Warnings.Anonymity)
 	r.Warnings.Scope = nonNil(r.Warnings.Scope)
 	r.Warnings.Format = nonNil(r.Warnings.Format)
+	r.Tr.KeyPoints = nonNil(r.Tr.KeyPoints)
+	r.Tr.Warnings.Anonymity = nonNil(r.Tr.Warnings.Anonymity)
+	r.Tr.Warnings.Scope = nonNil(r.Tr.Warnings.Scope)
+	r.Tr.Warnings.Format = nonNil(r.Tr.Warnings.Format)
 	return r
 }
 
@@ -486,6 +490,11 @@ func (s *Service) Get(ctx context.Context, slug string, subID uuid.UUID) (AiAnal
 		out.Draft = &AiDraft{Summary: d.Summary, Strengths: d.Strengths, Weaknesses: d.Weaknesses, CommentsToAuthors: d.CommentsToAuthors,
 			ConfidentialComments: d.ConfidentialComments, OverallScore: d.OverallScore, Confidence: d.Confidence, Originality: d.Originality,
 			TechnicalQuality: d.TechnicalQuality, Clarity: d.Clarity, Relevance: d.Relevance}
+		if t := res.Tr; t.Summary != "" {
+			out.Translation = &AiTranslation{Summary: t.Summary, KeyPoints: t.KeyPoints,
+				Draft:    AiDraftText{Summary: t.Draft.Summary, Strengths: t.Draft.Strengths, Weaknesses: t.Draft.Weaknesses, CommentsToAuthors: t.Draft.CommentsToAuthors, ConfidentialComments: t.Draft.ConfidentialComments},
+				Warnings: AiWarnings{Anonymity: t.Warnings.Anonymity, Scope: t.Warnings.Scope, Format: t.Warnings.Format}}
+		}
 	}
 	if row.SourceFileID.Valid {
 		for _, f := range sub.Files {

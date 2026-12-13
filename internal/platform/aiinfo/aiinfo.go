@@ -15,6 +15,24 @@ type Result struct {
 	KeyPoints []string `json:"keyPoints"`
 	Draft     Draft    `json:"draft"`
 	Warnings  Warnings `json:"warnings"`
+	// Tr is the Turkish version of the texts above (for chairs). Empty for analyses made before it existed.
+	Tr Translation `json:"tr"`
+}
+
+// Translation mirrors the text fields of Result (no scores).
+type Translation struct {
+	Summary   string    `json:"summary"`
+	KeyPoints []string  `json:"keyPoints"`
+	Draft     DraftText `json:"draft"`
+	Warnings  Warnings  `json:"warnings"`
+}
+
+type DraftText struct {
+	Summary              string `json:"summary"`
+	Strengths            string `json:"strengths"`
+	Weaknesses           string `json:"weaknesses"`
+	CommentsToAuthors    string `json:"commentsToAuthors"`
+	ConfidentialComments string `json:"confidentialComments"`
 }
 
 // Draft mirrors the review form so reviewers can start from it.

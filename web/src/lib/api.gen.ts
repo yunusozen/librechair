@@ -2360,8 +2360,21 @@ export interface components {
             summary?: string | null;
             keyPoints: string[];
             draft?: components["schemas"]["RevAiDraft"] | null;
+            /** @description Turkish version of summary, key points and draft texts. Null for analyses made before translations existed. */
+            translation?: components["schemas"]["RevAiTranslation"] | null;
             /** Format: date-time */
             generatedAt?: string | null;
+        };
+        RevAiTranslation: {
+            summary: string;
+            keyPoints: string[];
+            draft: {
+                summary: string;
+                strengths: string;
+                weaknesses: string;
+                commentsToAuthors: string;
+                confidentialComments: string;
+            };
         };
         RevAiDraft: components["schemas"]["RevScores"] & {
             summary: string;
@@ -2546,6 +2559,20 @@ export interface components {
             clarity?: number | null;
             relevance?: number | null;
         };
+        AiDraftText: {
+            summary: string;
+            strengths: string;
+            weaknesses: string;
+            commentsToAuthors: string;
+            confidentialComments: string;
+        };
+        /** @description Turkish version of the analysis texts (chairs only). */
+        AiTranslation: {
+            summary: string;
+            keyPoints: string[];
+            draft: components["schemas"]["AiDraftText"];
+            warnings: components["schemas"]["AiWarnings"];
+        };
         AiWarnings: {
             anonymity: string[];
             scope: string[];
@@ -2587,6 +2614,7 @@ export interface components {
             keyPoints: string[];
             draft?: components["schemas"]["AiDraft"] | null;
             warnings: components["schemas"]["AiWarnings"];
+            translation?: components["schemas"]["AiTranslation"] | null;
             inputTokens: number;
             outputTokens: number;
             paperVersion?: number | null;

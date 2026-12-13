@@ -4033,10 +4033,48 @@ components:
           allOf:
             - $ref: "#/components/schemas/RevAiDraft"
           nullable: true
+        translation:
+          allOf:
+            - $ref: "#/components/schemas/RevAiTranslation"
+          nullable: true
+          description: Turkish version of summary, key points and draft texts. Null for
+            analyses made before translations existed.
         generatedAt:
           type: string
           format: date-time
           nullable: true
+    RevAiTranslation:
+      type: object
+      required:
+        - summary
+        - keyPoints
+        - draft
+      properties:
+        summary:
+          type: string
+        keyPoints:
+          type: array
+          items:
+            type: string
+        draft:
+          type: object
+          required:
+            - summary
+            - strengths
+            - weaknesses
+            - commentsToAuthors
+            - confidentialComments
+          properties:
+            summary:
+              type: string
+            strengths:
+              type: string
+            weaknesses:
+              type: string
+            commentsToAuthors:
+              type: string
+            confidentialComments:
+              type: string
     RevAiDraft:
       allOf:
         - $ref: "#/components/schemas/RevScores"
@@ -4544,6 +4582,44 @@ components:
           nullable: true
           minimum: 1
           maximum: 5
+    AiDraftText:
+      type: object
+      required:
+        - summary
+        - strengths
+        - weaknesses
+        - commentsToAuthors
+        - confidentialComments
+      properties:
+        summary:
+          type: string
+        strengths:
+          type: string
+        weaknesses:
+          type: string
+        commentsToAuthors:
+          type: string
+        confidentialComments:
+          type: string
+    AiTranslation:
+      type: object
+      description: Turkish version of the analysis texts (chairs only).
+      required:
+        - summary
+        - keyPoints
+        - draft
+        - warnings
+      properties:
+        summary:
+          type: string
+        keyPoints:
+          type: array
+          items:
+            type: string
+        draft:
+          $ref: "#/components/schemas/AiDraftText"
+        warnings:
+          $ref: "#/components/schemas/AiWarnings"
     AiWarnings:
       type: object
       required:
@@ -4665,6 +4741,10 @@ components:
           nullable: true
         warnings:
           $ref: "#/components/schemas/AiWarnings"
+        translation:
+          allOf:
+            - $ref: "#/components/schemas/AiTranslation"
+          nullable: true
         inputTokens:
           type: integer
         outputTokens:

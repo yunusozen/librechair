@@ -59,6 +59,17 @@ func (FakeAnalyzer) Analyze(ctx context.Context, in Input) (Output, error) {
 			Relevance:            score(1, 5, 5),
 		},
 		Warnings: warn,
+		Tr: aiinfo.Translation{
+			Summary:   fmt.Sprintf("[Simüle] Bu metin bir dil modeli kullanılmadan üretilmiş yer tutucudur. \"%s\" makalesi yalnızca başvuru formundan özetlenmiştir.", title),
+			KeyPoints: []string{"[Simüle] Gerçek bir analiz yapılmadı; deneyleri kendiniz kontrol edin."},
+			Draft: aiinfo.DraftText{
+				Summary:           "[Simüle] Makale şunu sunuyor: " + title + ".",
+				Strengths:         "[Simüle] Konu başlık ve özette açıkça belirtilmiş.",
+				Weaknesses:        "[Simüle] Gerçek bir analiz yapılmadı; bu taslak yer tutucudur.",
+				CommentsToAuthors: "[Simüle] Lütfen katkıyı netleştirin ve ilgili çalışmalarla karşılaştırın.",
+			},
+			Warnings: aiinfo.Warnings{Anonymity: []string{}, Scope: []string{}, Format: []string{}},
+		},
 	}
 	words := len(strings.Fields(in.Abstract)) + len(strings.Fields(title))
 	return Output{Result: out, Model: FakeModel, InputTokens: 1000 + words, OutputTokens: 500}, nil

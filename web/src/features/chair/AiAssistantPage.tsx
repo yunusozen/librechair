@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ExternalLink, Eye, Loader2, RotateCw, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, ChevronDown, ExternalLink, Eye, Loader2, RotateCw, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 import { formatTimestamp } from "@/lib/dates";
 import { cn } from "@/lib/cn";
 import { Alert } from "@/components/ui/alert";
@@ -345,7 +345,16 @@ function AnalysisBody({ slug, submissionId }: { slug: string; submissionId: stri
   const q = useQuery(aiAnalysisQuery(slug, submissionId));
   if (q.isPending) return <div className="grid place-items-center py-10 text-muted" aria-label="Loading"><Loader2 className="size-6 animate-spin" /></div>;
   if (q.isError) return <QueryError error={q.error} />;
-  const a = q.data;
+  return <AnalysisView a={q.data} />;
+}
+
+function AnalysisView({ a }: { a: AiAnalysis }) {
+  const [lang, setLang] = useState<"en" | "tr">("en");
+  const tr = lang === "tr" ? a.translation : null;
+  const summary = tr ? tr.summary : a.summary;
+  const keyPoints = tr ? tr.keyPoints : a.keyPoints;
+  const warnings = tr ? tr.warnings : a.warnings;
+  const draftTexts = tr ? tr.draft : a.draft;
   return (
     <div className="space-y-5 text-sm">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
@@ -358,6 +367,21 @@ function AnalysisBody({ slug, submissionId }: { slug: string; submissionId: stri
           </span>
         )}
         {a.completedAt && <span>Completed {formatTimestamp(a.completedAt)}</span>}
+        {a.translation && (
+          <div role="group" aria-label="Language" className="ml-auto inline-flex overflow-hidden rounded-md border border-line">
+            {(["en", "tr"] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={lang === l}
+                onClick={() => setLang(l)}
+                className={cn("px-2.5 py-1 text-xs font-medium", lang === l ? "bg-brand text-white" : "bg-surface text-ink hover:bg-paper")}
+              >
+                {l === "en" ? "English" : "Türkçe"}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {a.status === "failed" && <Alert kind="error">{a.error || "The analysis failed."}</Alert>}
@@ -369,53 +393,54 @@ function AnalysisBody({ slug, submissionId }: { slug: string; submissionId: stri
       )}
       {a.status === "none" && <Alert kind="info">This paper has not been analysed yet.</Alert>}
 
-      {a.status === "done" && <Checks warnings={a.warnings} />}
+      {a.status === "done" && <Checks warnings={warnings} tr={!!tr} />}
 
-      {a.summary && (
-        <Block title="Summary">
-          <Prose text={a.summary} />
+      {summary && (
+        <Block title={tr ? "Özet" : "Summary"}>
+          <Prose text={summary} />
         </Block>
       )}
-      {a.keyPoints.length > 0 && (
-        <Block title="Key points">
+      {keyPoints.length > 0 && (
+        <Block title={tr ? "Ana noktalar" : "Key points"}>
           <ul className="list-disc space-y-1 pl-5">
-            {a.keyPoints.map((p, i) => (
+            {keyPoints.map((p, i) => (
               <li key={i}>{p}</li>
             ))}
           </ul>
         </Block>
       )}
-      {a.draft && <Draft draft={a.draft} />}
-      {a.status !== "done" && warningTotal(a.warnings) > 0 && <Checks warnings={a.warnings} />}
+      {a.draft && draftTexts && <Draft draft={a.draft} texts={draftTexts} tr={!!tr} />}
+      {a.status !== "done" && warningTotal(a.warnings) > 0 && <Checks warnings={a.warnings} tr={false} />}
     </div>
   );
 }
 
-const CHECK_GROUPS: { key: keyof AiWarnings; label: string }[] = [
-  { key: "anonymity", label: "Anonymity" },
-  { key: "scope", label: "Scope" },
-  { key: "format", label: "Format" },
+const CHECK_GROUPS: { key: keyof AiWarnings; label: string; labelTr: string }[] = [
+  { key: "anonymity", label: "Anonymity", labelTr: "Anonimlik" },
+  { key: "scope", label: "Scope", labelTr: "Kapsam" },
+  { key: "format", label: "Format", labelTr: "Biçim" },
 ];
 
-function Checks({ warnings }: { warnings: AiAnalysis["warnings"] }) {
+function Checks({ warnings, tr }: { warnings: AiAnalysis["warnings"]; tr: boolean }) {
   const total = warningTotal(warnings);
   return (
-    <section
-      aria-labelledby="ai-checks-heading"
-      className={cn("rounded-lg border px-4 py-3", total > 0 ? "border-accent/40 bg-accent/10" : "border-success/25 bg-success-soft")}
+    <details
+      open
+      className={cn("group rounded-lg border px-4 py-3", total > 0 ? "border-accent/40 bg-accent/10" : "border-success/25 bg-success-soft")}
     >
-      <h3 id="ai-checks-heading" className={cn("flex items-center gap-2 font-semibold", total > 0 ? "text-[#8a6320]" : "text-success")}>
+      <summary className={cn("flex cursor-pointer list-none items-center gap-2 font-semibold", total > 0 ? "text-[#8a6320]" : "text-success")}>
         {total > 0 ? <AlertTriangle className="size-4" aria-hidden /> : <ShieldCheck className="size-4" aria-hidden />}
-        Checks (chairs only)
-      </h3>
+        {tr ? "Kontroller (yalnızca editörler)" : "Checks (chairs only)"}
+        <ChevronDown className="ml-auto size-4 transition-transform group-open:rotate-180" aria-hidden />
+      </summary>
       {total === 0 ? (
-        <p className="mt-1 text-success">No issues found.</p>
+        <p className="mt-1 text-success">{tr ? "Sorun bulunmadı." : "No issues found."}</p>
       ) : (
         <div className="mt-2 space-y-3">
           {CHECK_GROUPS.filter((g) => warnings[g.key].length > 0).map((g) => (
             <div key={g.key}>
               <h4 className="text-xs font-semibold uppercase tracking-wide text-[#8a6320]">
-                {g.label} ({warnings[g.key].length})
+                {tr ? g.labelTr : g.label} ({warnings[g.key].length})
               </h4>
               <ul className="mt-1 list-disc space-y-1 pl-5 text-ink">
                 {warnings[g.key].map((w, i) => (
@@ -426,24 +451,24 @@ function Checks({ warnings }: { warnings: AiAnalysis["warnings"] }) {
           ))}
         </div>
       )}
-      <p className="mt-2 text-xs text-muted">Reviewers never see these checks.</p>
-    </section>
+      <p className="mt-2 text-xs text-muted">{tr ? "Hakemler bu kontrolleri asla görmez." : "Reviewers never see these checks."}</p>
+    </details>
   );
 }
 
-function Draft({ draft }: { draft: AiDraft }) {
+function Draft({ draft, texts: src, tr }: { draft: AiDraft; texts: Pick<AiDraft, "summary" | "strengths" | "weaknesses" | "commentsToAuthors" | "confidentialComments">; tr: boolean }) {
   const scores = CRITERIA.map((c) => ({ ...c, value: draft[c.key as keyof AiDraft] as number | null | undefined })).filter(
     (c) => c.value !== null && c.value !== undefined,
   );
   const texts: { label: string; text: string }[] = [
-    { label: "Summary", text: draft.summary },
-    { label: "Strengths", text: draft.strengths },
-    { label: "Weaknesses", text: draft.weaknesses },
-    { label: "Comments to authors", text: draft.commentsToAuthors },
-    { label: "Confidential comments to the committee", text: draft.confidentialComments },
+    { label: tr ? "Özet" : "Summary", text: src.summary },
+    { label: tr ? "Güçlü yönler" : "Strengths", text: src.strengths },
+    { label: tr ? "Zayıf yönler" : "Weaknesses", text: src.weaknesses },
+    { label: tr ? "Yazarlara yorumlar" : "Comments to authors", text: src.commentsToAuthors },
+    { label: tr ? "Komiteye gizli yorumlar" : "Confidential comments to the committee", text: src.confidentialComments },
   ].filter((t) => t.text.trim() !== "");
   return (
-    <Block title="Draft review (shown to reviewers)">
+    <Block title={tr ? "Taslak değerlendirme (hakemlere gösterilir)" : "Draft review (shown to reviewers)"}>
       {scores.length > 0 && (
         <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {scores.map((c) => (
@@ -470,10 +495,13 @@ function Draft({ draft }: { draft: AiDraft }) {
 
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section>
-      <h3 className="mb-1.5 font-semibold">{title}</h3>
+    <details open className="group">
+      <summary className="mb-1.5 flex cursor-pointer list-none items-center gap-1.5 font-semibold">
+        <ChevronDown className="size-4 text-muted transition-transform group-[:not([open])]:-rotate-90" aria-hidden />
+        {title}
+      </summary>
       {children}
-    </section>
+    </details>
   );
 }
 

@@ -354,6 +354,15 @@ func (s *Service) aiAssist(ctx context.Context, c confinfo.Conference, subID uui
 		out.Draft = &RevAiDraft{Summary: d.Summary, Strengths: d.Strengths, Weaknesses: d.Weaknesses, CommentsToAuthors: d.CommentsToAuthors,
 			ConfidentialComments: d.ConfidentialComments, OverallScore: d.OverallScore, Confidence: d.Confidence, Originality: d.Originality,
 			TechnicalQuality: d.TechnicalQuality, Clarity: d.Clarity, Relevance: d.Relevance}
+		if t := r.Tr; t.Summary != "" {
+			tr := &RevAiTranslation{Summary: t.Summary, KeyPoints: t.KeyPoints}
+			if tr.KeyPoints == nil {
+				tr.KeyPoints = []string{}
+			}
+			tr.Draft.Summary, tr.Draft.Strengths, tr.Draft.Weaknesses = t.Draft.Summary, t.Draft.Strengths, t.Draft.Weaknesses
+			tr.Draft.CommentsToAuthors, tr.Draft.ConfidentialComments = t.Draft.CommentsToAuthors, t.Draft.ConfidentialComments
+			out.Translation = tr
+		}
 	}
 	return out, nil
 }
