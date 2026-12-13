@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
 	"sort"
 	"strings"
 	"time"
@@ -166,7 +167,13 @@ func hardConflict(sub subinfo.Submission, userID uuid.UUID, email string) bool {
 }
 
 // affiliationMatch reports whether affiliation (non-empty) equals an author's affiliation.
+//
+// TEMPORARY: setting IGNORE_AFFILIATION_CONFLICTS=true disables the check (used for one conference
+// where the whole committee shares an affiliation). Unset it to restore the rule.
 func affiliationMatch(sub subinfo.Submission, affiliation string) bool {
+	if os.Getenv("IGNORE_AFFILIATION_CONFLICTS") == "true" {
+		return false
+	}
 	aff := norm(affiliation)
 	if aff == "" {
 		return false
