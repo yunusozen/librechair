@@ -313,7 +313,7 @@ function PaperList({ d, idx, onToast }: { d: RevAssignmentData; idx: AssignmentI
         Papers
       </h3>
       <SearchBox value={search} onChange={setSearch} placeholder="Search by title, author, number or reviewer" label="Search papers" />
-      <Tabs label="Filter papers" value={filter} onChange={setFilter} items={(Object.keys(FILTER_LABELS) as Filter[]).map((f) => ({ value: f, label: FILTER_LABELS[f], count: counts[f] }))} />
+      <Tabs label="Filter papers" className="flex-wrap overflow-visible" value={filter} onChange={setFilter} items={(Object.keys(FILTER_LABELS) as Filter[]).map((f) => ({ value: f, label: FILTER_LABELS[f], count: counts[f] }))} />
       {rows.length === 0 ? (
         <p className="py-8 text-center text-sm text-muted">No papers match.</p>
       ) : (
@@ -332,6 +332,11 @@ function PaperList({ d, idx, onToast }: { d: RevAssignmentData; idx: AssignmentI
                         <span className="tabular-nums text-muted">#{p.number}</span> {p.title}
                       </Link>
                       <p className="truncate text-sm text-muted">{p.authorNames}</p>
+                      {p.trackName && (
+                        <span className="mt-1 inline-block rounded-full border border-line px-2 py-0.5 text-xs font-medium text-muted" title="Track">
+                          {p.trackName}
+                        </span>
+                      )}
                     </div>
                     <TargetBadge active={active} target={target} />
                   </div>

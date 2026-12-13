@@ -4356,6 +4356,9 @@ components:
               authorNames:
                 type: string
                 description: Chairs always see authors
+              trackName:
+                type: string
+                nullable: true
         bids:
           type: array
           items:

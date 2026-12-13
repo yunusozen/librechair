@@ -283,6 +283,7 @@ type RevAssignmentData struct {
 		SubmissionId openapi_types.UUID   `json:"submissionId"`
 		Title        string               `json:"title"`
 		TopicIds     []openapi_types.UUID `json:"topicIds"`
+		TrackName    *string              `json:"trackName"`
 	} `json:"papers"`
 	Reviewers         []RevReviewerInfo `json:"reviewers"`
 	ReviewersPerPaper int               `json:"reviewersPerPaper"`

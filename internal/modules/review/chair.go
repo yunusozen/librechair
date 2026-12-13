@@ -160,6 +160,7 @@ func (s *Service) AssignmentData(ctx context.Context, slug string) (RevAssignmen
 		SubmissionId uuid.UUID   `json:"submissionId"`
 		Title        string      `json:"title"`
 		TopicIds     []uuid.UUID `json:"topicIds"`
+		TrackName    *string     `json:"trackName"`
 	}, 0)
 	out.Bids = make([]struct {
 		Preference   RevPreference `json:"preference"`
@@ -190,7 +191,8 @@ func (s *Service) AssignmentData(ctx context.Context, slug string) (RevAssignmen
 			SubmissionId uuid.UUID   `json:"submissionId"`
 			Title        string      `json:"title"`
 			TopicIds     []uuid.UUID `json:"topicIds"`
-		}{AuthorNames: authorNames(sub), Number: sub.Number, SubmissionId: sub.ID, Title: sub.Title, TopicIds: sub.TopicIDs})
+			TrackName    *string     `json:"trackName"`
+		}{AuthorNames: authorNames(sub), Number: sub.Number, SubmissionId: sub.ID, Title: sub.Title, TopicIds: sub.TopicIDs, TrackName: trackName(ca.conf, sub)})
 		for _, m := range ca.members {
 			if hardConflict(sub, m.UserID, m.Email) {
 				out.Conflicts = append(out.Conflicts, struct {
@@ -633,4 +635,17 @@ func (s *Service) Remind(ctx context.Context, id uuid.UUID) error {
 	due := effectiveDue(ch.a, ch.conf)
 	now := s.now()
 	return s.sendReminder(ctx, ch.conf, ch.sub, ch.a, due != nil && now.After(*due), false, false, now)
+}
+
+// trackName returns the paper's track name, or nil when it has none.
+func trackName(c confinfo.Conference, sub subinfo.Submission) *string {
+	if !sub.TrackID.Valid {
+		return nil
+	}
+	for _, t := range c.Tracks {
+		if t.ID == sub.TrackID.UUID {
+			return &t.Name
+		}
+	}
+	return nil
 }

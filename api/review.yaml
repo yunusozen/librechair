@@ -779,6 +779,7 @@ components:
                 type: array
                 items: { type: string, format: uuid }
               authorNames: { type: string, description: Chairs always see authors }
+              trackName: { type: string, nullable: true }
         bids:
           type: array
           items:

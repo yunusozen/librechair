@@ -2480,6 +2480,7 @@ export interface components {
                 topicIds: string[];
                 /** @description Chairs always see authors */
                 authorNames: string;
+                trackName?: string | null;
             }[];
             bids: {
                 /** Format: uuid */
