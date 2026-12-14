@@ -231,7 +231,7 @@ func (s *Service) decisionRows(ctx context.Context, u *auth.User, c confinfo.Con
 			Status: SubStatus(sub.Status), DecisionNote: sub.DecisionNote, DecidedAt: sub.DecidedAt, NotifiedAt: sub.DecisionNotifiedAt,
 			ChangedSinceNotified: changedSinceNotified(sub), Presented: sub.Presented, PresentedAt: sub.PresentedAt, HasCameraReady: hasCR[sub.ID],
 		}
-		if stored[sub.ID] || isAuthorOf(u, sub, authors) {
+		if !u.IsSiteAdmin && (stored[sub.ID] || isAuthorOf(u, sub, authors)) {
 			status, note := authorView(sub)
 			row.Status, row.DecisionNote, row.DecidedAt, row.ChangedSinceNotified = SubStatus(status), note, nil, false
 			if row.Presented = sub.Presented && notifiedAccepted(sub); !row.Presented {
@@ -317,6 +317,9 @@ func (s *Service) SetDecisions(ctx context.Context, slug string, items []Decisio
 			if sub.Status == statusWithdrawn {
 				return errWithdrawnPaper(sub.Number)
 			}
+			if u.IsSiteAdmin {
+				continue // site admins may decide their own / conflicted papers
+			}
 			if isAuthorOf(u, sub, authors) {
 				return errOwnPaper(sub.Number)
 			}
@@ -382,6 +385,9 @@ func (s *Service) NotifyDecisions(ctx context.Context, slug string, ids []uuid.U
 			return err
 		}
 		for _, sub := range subs { // conflicted chairs may not notify (that would reveal the decision)
+			if u.IsSiteAdmin {
+				continue // site admins may notify their own / conflicted papers
+			}
 			if isAuthorOf(u, sub, allAuthors) {
 				return errOwnPaper(sub.Number)
 			}

@@ -22,6 +22,9 @@ import (
 // it nor the reviews: overview rows and assignment data are stripped, the paper view is 403.
 
 func (ca confAccess) conflicted(d *confData, sub subinfo.Submission) bool {
+	if ca.user.IsSiteAdmin {
+		return false // site admins act as the final authority and see everything
+	}
 	_, ok := conflictOf(sub, ca.user.ID, ca.user.Email, d.conflicts[sub.ID])
 	return ok
 }
@@ -30,6 +33,9 @@ func (ca confAccess) conflicted(d *confData, sub subinfo.Submission) bool {
 // (author/submitter or stored conflict of any source). Checked before anything about the paper's
 // reviewers is revealed or changed, so assignment endpoints are no oracle for who reviews it.
 func (s *Service) requireUnconflicted(ctx context.Context, u *auth.User, sub subinfo.Submission) error {
+	if u.IsSiteAdmin {
+		return nil
+	}
 	stored, err := s.storedConflicts(ctx, s.q, sub.ID)
 	if err != nil {
 		return err
