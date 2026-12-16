@@ -2154,6 +2154,7 @@ export interface components {
             canUploadPaper: boolean;
             canUploadSupplementary: boolean;
             canUploadCameraReady: boolean;
+            cameraReadyNeedsPresentation: boolean;
             canWithdraw: boolean;
         };
         SubDetail: {

@@ -304,3 +304,33 @@ func TestHandlerDecisions(t *testing.T) {
 		t.Fatalf("author list: %d %s", rec.Code, rec.Body)
 	}
 }
+
+func TestCameraReadyRequiresPresented(t *testing.T) {
+	t.Setenv("CAMERA_READY_REQUIRES_PRESENTED", "true")
+	e := setup(t)
+	f := e.decisionFixture()
+	if _, err := e.svc.SetDecisions(e.chairCtx, f.c.slug, []submission.DecisionInput{dec(f.a.Id, "accepted", "")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.NotifyDecisions(e.chairCtx, f.c.slug, []uuid.UUID{f.a.Id}); err != nil {
+		t.Fatal(err)
+	}
+	// not presented (no-show or not yet marked): no camera-ready stage
+	got, err := e.svc.Get(f.authCtx, f.a.Id)
+	if err != nil || got.Permissions.CanUploadCameraReady || !got.Permissions.CameraReadyNeedsPresentation {
+		t.Fatalf("before presented: %+v %v", got.Permissions, err)
+	}
+	if _, err := e.svc.Upload(f.authCtx, f.a.Id, "camera_ready", pdf("final.pdf")); code(err) != "not_presented" {
+		t.Fatalf("upload before presented: %v", err)
+	}
+	// marked as presented: the stage opens
+	if _, err := e.svc.MarkPresented(e.chairCtx, f.c.slug, []uuid.UUID{f.a.Id}, true); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := e.svc.Get(f.authCtx, f.a.Id); !got.Permissions.CanUploadCameraReady {
+		t.Fatalf("after presented: %+v", got.Permissions)
+	}
+	if _, err := e.svc.Upload(f.authCtx, f.a.Id, "camera_ready", pdf("final.pdf")); err != nil {
+		t.Fatalf("upload after presented: %v", err)
+	}
+}

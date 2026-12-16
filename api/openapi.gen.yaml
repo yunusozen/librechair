@@ -3468,6 +3468,7 @@ components:
         - canUploadPaper
         - canUploadSupplementary
         - canUploadCameraReady
+        - cameraReadyNeedsPresentation
         - canWithdraw
       properties:
         canEdit:
@@ -3477,6 +3478,8 @@ components:
         canUploadSupplementary:
           type: boolean
         canUploadCameraReady:
+          type: boolean
+        cameraReadyNeedsPresentation:
           type: boolean
         canWithdraw:
           type: boolean

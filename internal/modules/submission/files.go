@@ -177,6 +177,9 @@ func (s *Service) checkUpload(l loaded, kind string) error {
 		if !l.conf.CameraReadyOpen(s.now()) {
 			return errCameraReadyClosed
 		}
+		if !cameraReadyAllowed(l.sub) {
+			return errNotPresented
+		}
 	default:
 		return httpx.Validation(map[string]string{"kind": "Choose paper, supplementary or camera_ready."})
 	}

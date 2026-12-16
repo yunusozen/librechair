@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -55,7 +56,20 @@ var (
 	errNoSupplementary   = httpx.NewError(http.StatusConflict, "supplementary_not_allowed", "This conference does not accept supplementary material.")
 	errNotAccepted       = httpx.NewError(http.StatusConflict, "not_accepted", "A camera-ready version can only be uploaded for accepted papers.")
 	errCameraReadyClosed = httpx.NewError(http.StatusConflict, "camera_ready_closed", "Camera-ready uploads are not open for this conference.")
+	errNotPresented      = httpx.NewError(http.StatusConflict, "not_presented", "A camera-ready version can only be uploaded after the paper has been presented at the conference.")
 )
+
+// cameraReadyNeedsPresented: TEMPORARY switch. With CAMERA_READY_REQUIRES_PRESENTED=true, accepted
+// papers may only upload their camera-ready version once the chairs marked them as presented
+// (for a conference that collects camera-ready versions after the event). Unset it to restore the rule.
+func cameraReadyNeedsPresented() bool {
+	return os.Getenv("CAMERA_READY_REQUIRES_PRESENTED") == "true"
+}
+
+// cameraReadyAllowed: the presentation requirement (when enabled) is met.
+func cameraReadyAllowed(sub db.Submission) bool {
+	return !cameraReadyNeedsPresented() || sub.Presented
+}
 
 // People is what this module needs from the identity module.
 type People interface {
@@ -165,11 +179,12 @@ func (s *Service) permissions(l loaded) SubPermissions {
 	now := s.now()
 	editable := l.v.isAuthor && authorEditable(l.sub) && l.conf.SubmissionOpen(now)
 	return SubPermissions{
-		CanEdit:                editable,
-		CanUploadPaper:         editable,
-		CanUploadSupplementary: editable && l.conf.AllowSupplementary,
-		CanUploadCameraReady:   l.v.isAuthor && notifiedAccepted(l.sub) && l.conf.CameraReadyOpen(now),
-		CanWithdraw:            l.v.isAuthor && withdrawable(l.sub),
+		CanEdit:                      editable,
+		CanUploadPaper:               editable,
+		CanUploadSupplementary:       editable && l.conf.AllowSupplementary,
+		CanUploadCameraReady:         l.v.isAuthor && notifiedAccepted(l.sub) && l.conf.CameraReadyOpen(now) && cameraReadyAllowed(l.sub),
+		CameraReadyNeedsPresentation: cameraReadyNeedsPresented(),
+		CanWithdraw:                  l.v.isAuthor && withdrawable(l.sub),
 	}
 }
 

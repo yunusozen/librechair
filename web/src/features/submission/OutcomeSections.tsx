@@ -113,7 +113,11 @@ export function DecisionPanel({ d, onUploadCameraReady }: { d: SubDetail; onUplo
                 </Button>
               )}
               {!d.permissions.canUploadCameraReady && !hasCameraReady && (
-                <p className="mt-2 text-muted">Camera-ready uploads are not open at the moment.</p>
+                <p className="mt-2 text-muted">
+                  {d.permissions.cameraReadyNeedsPresentation && !d.presented
+                    ? "The camera-ready version can only be uploaded after your paper has been presented at the conference. Papers that were not presented cannot proceed to this stage."
+                    : "Camera-ready uploads are not open at the moment."}
+                </p>
               )}
             </div>
           )}

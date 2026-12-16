@@ -288,11 +288,12 @@ type SubNamed struct {
 
 // SubPermissions defines model for SubPermissions.
 type SubPermissions struct {
-	CanEdit                bool `json:"canEdit"`
-	CanUploadCameraReady   bool `json:"canUploadCameraReady"`
-	CanUploadPaper         bool `json:"canUploadPaper"`
-	CanUploadSupplementary bool `json:"canUploadSupplementary"`
-	CanWithdraw            bool `json:"canWithdraw"`
+	CameraReadyNeedsPresentation bool `json:"cameraReadyNeedsPresentation"`
+	CanEdit                      bool `json:"canEdit"`
+	CanUploadCameraReady         bool `json:"canUploadCameraReady"`
+	CanUploadPaper               bool `json:"canUploadPaper"`
+	CanUploadSupplementary       bool `json:"canUploadSupplementary"`
+	CanWithdraw                  bool `json:"canWithdraw"`
 }
 
 // SubSettings defines model for SubSettings.

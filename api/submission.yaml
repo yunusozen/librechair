@@ -469,12 +469,13 @@ components:
 
     SubPermissions:
       type: object
-      required: [canEdit, canUploadPaper, canUploadSupplementary, canUploadCameraReady, canWithdraw]
+      required: [canEdit, canUploadPaper, canUploadSupplementary, canUploadCameraReady, cameraReadyNeedsPresentation, canWithdraw]
       properties:
         canEdit: { type: boolean }
         canUploadPaper: { type: boolean }
         canUploadSupplementary: { type: boolean }
         canUploadCameraReady: { type: boolean }
+        cameraReadyNeedsPresentation: { type: boolean }
         canWithdraw: { type: boolean }
 
     SubDetail:
