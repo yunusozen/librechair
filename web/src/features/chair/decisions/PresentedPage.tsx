@@ -239,6 +239,11 @@ function DocStatus({ docs, loading, noun, tz }: { docs?: DocIssued[]; loading: b
   );
 }
 
+function CameraReadyFlag({ row }: { row: SubDecisionRow }) {
+  if (row.hasCameraReady) return <span className="text-success">Uploaded</span>;
+  return row.presented ? <span className="text-danger">Missing</span> : <span className="text-muted">—</span>;
+}
+
 function PresentedToggle({ row, busy, onPresented }: { row: SubDecisionRow; busy: boolean; onPresented: (r: SubDecisionRow, v: boolean) => void }) {
   return <Checkbox toggle label={row.presented ? "Presented" : "Not presented"} checked={row.presented} disabled={busy} onChange={(e) => onPresented(row, e.target.checked)} aria-label={`Paper ${row.number} presented`} />;
 }
@@ -257,6 +262,7 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
               <th scope="col" className="px-3 py-2.5 font-medium">Paper</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Presenters</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Presented</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">Camera-ready</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Certificates</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Acceptance letter</th>
             </tr>
@@ -279,6 +285,9 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
                   <td className="max-w-xs px-3 py-3">{r.presenterNames || <span className="text-muted">Not specified</span>}</td>
                   <td className="whitespace-nowrap px-3 py-3">
                     <PresentedToggle row={r} busy={busyIds.has(r.submissionId)} onPresented={onPresented} />
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3">
+                    <CameraReadyFlag row={r} />
                   </td>
                   <td className="px-3 py-3">
                     <DocStatus docs={certs.get(r.submissionId)} loading={docsLoading} noun="certificate" tz={tz} />
@@ -313,8 +322,12 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
                       <p className="mt-0.5 break-words text-xs text-muted">Presenters: {r.presenterNames || "not specified"}</p>
                     </div>
                   </div>
-                  <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+                  <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-4">
                     <PresentedToggle row={r} busy={busyIds.has(r.submissionId)} onPresented={onPresented} />
+                    <div>
+                      <span className="block text-xs text-muted">Camera-ready</span>
+                      <CameraReadyFlag row={r} />
+                    </div>
                     <div>
                       <span className="block text-xs text-muted">Certificates</span>
                       <DocStatus docs={certs.get(r.submissionId)} loading={docsLoading} noun="certificate" tz={tz} />

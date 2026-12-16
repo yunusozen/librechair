@@ -445,6 +445,8 @@ components:
         authorNames: { type: string, description: 'Comma-separated, in order' }
         status: { $ref: '#/components/schemas/SubStatus' }
         hasPaper: { type: boolean }
+        presented: { type: boolean, description: 'Chair view only: the paper was marked as presented.' }
+        hasCameraReady: { type: boolean, description: 'Chair view only: a camera-ready file was uploaded.' }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
 

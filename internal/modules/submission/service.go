@@ -666,6 +666,14 @@ func (s *Service) summaries(ctx context.Context, u *auth.User, subs []db.Submiss
 	for _, id := range withPaper {
 		hasPaper[id] = true
 	}
+	withCR, err := s.q.SubmissionsWithCameraReady(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	hasCR := map[uuid.UUID]bool{}
+	for _, id := range withCR {
+		hasCR[id] = true
+	}
 	chairOf := map[uuid.UUID]bool{}
 	for _, sub := range subs {
 		c, ok := confs[sub.ConferenceID]
@@ -684,11 +692,16 @@ func (s *Service) summaries(ctx context.Context, u *auth.User, subs []db.Submiss
 			}
 			chairOf[c.ID] = isChair
 		}
-		status, _ := shown(sub, isChair && !conflicted[sub.ID] && !isAuthorOf(u, sub, authors))
+		chairSees := isChair && !conflicted[sub.ID] && !isAuthorOf(u, sub, authors)
+		status, _ := shown(sub, chairSees)
 		sum := SubSummary{
 			Id: sub.ID, ConferenceSlug: c.Slug, ConferenceAcronym: c.Acronym, Number: int(sub.Number), Title: sub.Title,
 			AuthorNames: strings.Join(names[sub.ID], ", "), Status: SubStatus(status), HasPaper: hasPaper[sub.ID],
 			CreatedAt: sub.CreatedAt, UpdatedAt: sub.UpdatedAt,
+		}
+		if chairSees && sub.Status == statusAccepted {
+			presented, cr := sub.Presented, hasCR[sub.ID]
+			sum.Presented, sum.HasCameraReady = &presented, &cr
 		}
 		if sub.TrackID.Valid {
 			for _, t := range c.Tracks {

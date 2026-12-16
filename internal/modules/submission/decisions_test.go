@@ -334,3 +334,54 @@ func TestCameraReadyRequiresPresented(t *testing.T) {
 		t.Fatalf("upload after presented: %v", err)
 	}
 }
+
+func TestChairListProgress(t *testing.T) {
+	e := setup(t)
+	f := e.decisionFixture()
+	if _, err := e.svc.SetDecisions(e.chairCtx, f.c.slug, []submission.DecisionInput{dec(f.a.Id, "accepted", ""), dec(f.b.Id, "rejected", "")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.svc.NotifyDecisions(e.chairCtx, f.c.slug, []uuid.UUID{f.a.Id}); err != nil {
+		t.Fatal(err)
+	}
+	find := func(list []submission.SubSummary, id uuid.UUID) submission.SubSummary {
+		for _, s := range list {
+			if s.Id == id {
+				return s
+			}
+		}
+		t.Fatalf("paper %s not listed", id)
+		return submission.SubSummary{}
+	}
+	list, err := e.svc.ChairList(e.chairCtx, f.c.slug, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := find(list, f.a.Id)
+	if a.Presented == nil || *a.Presented || a.HasCameraReady == nil || *a.HasCameraReady {
+		t.Fatalf("accepted, before presented: %+v", a)
+	}
+	if b := find(list, f.b.Id); b.Presented != nil || b.HasCameraReady != nil {
+		t.Fatalf("rejected paper must not carry progress: %+v", b)
+	}
+	if _, err := e.svc.MarkPresented(e.chairCtx, f.c.slug, []uuid.UUID{f.a.Id}, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Upload(f.authCtx, f.a.Id, "camera_ready", pdf("final.pdf")); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = e.svc.ChairList(e.chairCtx, f.c.slug, nil)
+	if a = find(list, f.a.Id); !*a.Presented || !*a.HasCameraReady {
+		t.Fatalf("after presented and upload: %+v", a)
+	}
+	// authors never get these flags on their own list
+	mine, err := e.svc.ListMine(f.authCtx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range mine {
+		if m.Presented != nil || m.HasCameraReady != nil {
+			t.Fatalf("author list leaks progress: %+v", m)
+		}
+	}
+}

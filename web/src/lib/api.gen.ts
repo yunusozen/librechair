@@ -2123,6 +2123,10 @@ export interface components {
             authorNames: string;
             status: components["schemas"]["SubStatus"];
             hasPaper: boolean;
+            /** @description Chair view only: the paper was marked as presented. */
+            presented?: boolean;
+            /** @description Chair view only: a camera-ready file was uploaded. */
+            hasCameraReady?: boolean;
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */

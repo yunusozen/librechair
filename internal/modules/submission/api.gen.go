@@ -322,17 +322,23 @@ type SubStatus string
 // SubSummary defines model for SubSummary.
 type SubSummary struct {
 	// AuthorNames Comma-separated, in order
-	AuthorNames       string             `json:"authorNames"`
-	ConferenceAcronym string             `json:"conferenceAcronym"`
-	ConferenceSlug    string             `json:"conferenceSlug"`
-	CreatedAt         time.Time          `json:"createdAt"`
-	HasPaper          bool               `json:"hasPaper"`
-	Id                openapi_types.UUID `json:"id"`
-	Number            int                `json:"number"`
-	Status            SubStatus          `json:"status"`
-	Title             string             `json:"title"`
-	TrackName         *string            `json:"trackName"`
-	UpdatedAt         time.Time          `json:"updatedAt"`
+	AuthorNames       string    `json:"authorNames"`
+	ConferenceAcronym string    `json:"conferenceAcronym"`
+	ConferenceSlug    string    `json:"conferenceSlug"`
+	CreatedAt         time.Time `json:"createdAt"`
+
+	// HasCameraReady Chair view only: a camera-ready file was uploaded.
+	HasCameraReady *bool              `json:"hasCameraReady,omitempty"`
+	HasPaper       bool               `json:"hasPaper"`
+	Id             openapi_types.UUID `json:"id"`
+	Number         int                `json:"number"`
+
+	// Presented Chair view only: the paper was marked as presented.
+	Presented *bool     `json:"presented,omitempty"`
+	Status    SubStatus `json:"status"`
+	Title     string    `json:"title"`
+	TrackName *string   `json:"trackName"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Slug defines model for Slug.
