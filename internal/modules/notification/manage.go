@@ -317,6 +317,8 @@ func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a Mail
 			return sub.NotifiedStatus == "accepted"
 		case PresentedAuthors:
 			return sub.Presented && sub.NotifiedStatus == "accepted"
+		case CameraReadyMissing:
+			return sub.Presented && sub.NotifiedStatus == "accepted" && !hasCameraReady(sub)
 		case RejectedAuthors:
 			return sub.NotifiedStatus == "rejected"
 		case UndecidedAuthors:
@@ -482,4 +484,14 @@ func nullID(id uuid.NullUUID) *uuid.UUID {
 	}
 	v := id.UUID
 	return &v
+}
+
+// hasCameraReady: a camera-ready file was uploaded for the paper.
+func hasCameraReady(sub subinfo.Submission) bool {
+	for _, f := range sub.Files {
+		if f.Kind == "camera_ready" {
+			return true
+		}
+	}
+	return false
 }

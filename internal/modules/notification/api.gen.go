@@ -16,15 +16,16 @@ import (
 
 // Defines values for MailAudience.
 const (
-	AcceptedAuthors  MailAudience = "accepted_authors"
-	AllAuthors       MailAudience = "all_authors"
-	ExternalList     MailAudience = "external_list"
-	PcMembers        MailAudience = "pc_members"
-	PendingReviewers MailAudience = "pending_reviewers"
-	PresentedAuthors MailAudience = "presented_authors"
-	Presenters       MailAudience = "presenters"
-	RejectedAuthors  MailAudience = "rejected_authors"
-	UndecidedAuthors MailAudience = "undecided_authors"
+	AcceptedAuthors    MailAudience = "accepted_authors"
+	AllAuthors         MailAudience = "all_authors"
+	CameraReadyMissing MailAudience = "camera_ready_missing"
+	ExternalList       MailAudience = "external_list"
+	PcMembers          MailAudience = "pc_members"
+	PendingReviewers   MailAudience = "pending_reviewers"
+	PresentedAuthors   MailAudience = "presented_authors"
+	Presenters         MailAudience = "presenters"
+	RejectedAuthors    MailAudience = "rejected_authors"
+	UndecidedAuthors   MailAudience = "undecided_authors"
 )
 
 // Valid indicates whether the value is a known member of the MailAudience enum.
@@ -33,6 +34,8 @@ func (e MailAudience) Valid() bool {
 	case AcceptedAuthors:
 		return true
 	case AllAuthors:
+		return true
+	case CameraReadyMissing:
 		return true
 	case ExternalList:
 		return true
@@ -142,7 +145,7 @@ type MailAnnouncementStatus struct {
 }
 
 // MailAudience Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
-// presenters = presenting authors of accepted papers. presented_authors = submitter and all listed authors of papers the chairs marked as presented. pending_reviewers = PC members with unsubmitted reviews.
+// presenters = presenting authors of accepted papers. presented_authors = submitter and all listed authors of papers the chairs marked as presented. camera_ready_missing = the same for presented papers that have no camera-ready upload yet (reminders). pending_reviewers = PC members with unsubmitted reviews.
 // external_list = the recipients given in the request (announcements such as a call for papers).
 type MailAudience string
 
@@ -255,7 +258,7 @@ type ListConferenceEmailsParamsStatus string
 // SendBulkEmailJSONBody defines body for SendBulkEmail for application/json ContentType.
 type SendBulkEmailJSONBody struct {
 	// Audience Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
-	// presenters = presenting authors of accepted papers. presented_authors = submitter and all listed authors of papers the chairs marked as presented. pending_reviewers = PC members with unsubmitted reviews.
+	// presenters = presenting authors of accepted papers. presented_authors = submitter and all listed authors of papers the chairs marked as presented. camera_ready_missing = the same for presented papers that have no camera-ready upload yet (reminders). pending_reviewers = PC members with unsubmitted reviews.
 	// external_list = the recipients given in the request (announcements such as a call for papers).
 	Audience MailAudience `json:"audience"`
 	Body     string       `json:"body"`

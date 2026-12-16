@@ -4777,6 +4777,7 @@ components:
         - undecided_authors
         - presenters
         - presented_authors
+        - camera_ready_missing
         - pc_members
         - pending_reviewers
         - external_list
@@ -4786,7 +4787,9 @@ components:
 
         presenters = presenting authors of accepted papers. presented_authors =
         submitter and all listed authors of papers the chairs marked as
-        presented. pending_reviewers = PC members with unsubmitted reviews.
+        presented. camera_ready_missing = the same for presented papers that
+        have no camera-ready upload yet (reminders). pending_reviewers = PC
+        members with unsubmitted reviews.
 
         external_list = the recipients given in the request (announcements such
         as a call for papers).
