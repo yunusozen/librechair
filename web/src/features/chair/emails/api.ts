@@ -74,6 +74,7 @@ export const AUDIENCES: { value: MailAudience; label: string; hint: string }[] =
   { value: "rejected_authors", label: "Authors of rejected papers", hint: "Submitters and all listed authors of rejected papers." },
   { value: "undecided_authors", label: "Authors awaiting a decision", hint: "Submitters and all listed authors of papers without a decision yet." },
   { value: "presenters", label: "Presenting authors", hint: "Authors marked as presenting an accepted paper." },
+  { value: "presented_authors", label: "Authors of presented papers", hint: "Submitters and all listed authors of papers marked as presented." },
   { value: "pc_members", label: "Program committee", hint: "Every member of the program committee." },
   { value: "pending_reviewers", label: "Reviewers with pending reviews", hint: "PC members who still have unsubmitted reviews." },
   {

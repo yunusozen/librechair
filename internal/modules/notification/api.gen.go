@@ -21,6 +21,7 @@ const (
 	ExternalList     MailAudience = "external_list"
 	PcMembers        MailAudience = "pc_members"
 	PendingReviewers MailAudience = "pending_reviewers"
+	PresentedAuthors MailAudience = "presented_authors"
 	Presenters       MailAudience = "presenters"
 	RejectedAuthors  MailAudience = "rejected_authors"
 	UndecidedAuthors MailAudience = "undecided_authors"
@@ -38,6 +39,8 @@ func (e MailAudience) Valid() bool {
 	case PcMembers:
 		return true
 	case PendingReviewers:
+		return true
+	case PresentedAuthors:
 		return true
 	case Presenters:
 		return true
@@ -139,7 +142,7 @@ type MailAnnouncementStatus struct {
 }
 
 // MailAudience Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
-// presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+// presenters = presenting authors of accepted papers. presented_authors = submitter and all listed authors of papers the chairs marked as presented. pending_reviewers = PC members with unsubmitted reviews.
 // external_list = the recipients given in the request (announcements such as a call for papers).
 type MailAudience string
 
@@ -252,7 +255,7 @@ type ListConferenceEmailsParamsStatus string
 // SendBulkEmailJSONBody defines body for SendBulkEmail for application/json ContentType.
 type SendBulkEmailJSONBody struct {
 	// Audience Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
-	// presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+	// presenters = presenting authors of accepted papers. presented_authors = submitter and all listed authors of papers the chairs marked as presented. pending_reviewers = PC members with unsubmitted reviews.
 	// external_list = the recipients given in the request (announcements such as a call for papers).
 	Audience MailAudience `json:"audience"`
 	Body     string       `json:"body"`

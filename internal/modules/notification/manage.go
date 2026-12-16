@@ -315,6 +315,8 @@ func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a Mail
 			return true
 		case AcceptedAuthors, Presenters:
 			return sub.NotifiedStatus == "accepted"
+		case PresentedAuthors:
+			return sub.Presented && sub.NotifiedStatus == "accepted"
 		case RejectedAuthors:
 			return sub.NotifiedStatus == "rejected"
 		case UndecidedAuthors:

@@ -185,6 +185,8 @@ func TestBulkAudiences(t *testing.T) {
 	sam := w.user("sam@example.org", "Sam", "Submitter")
 	other := w.user("other@example.org", "Olga", "Other")
 	w.sub("accepted", sam.ID, author("Sam", "Submitter", "SAM@example.org", true, false), author("Ada", "L", "ada@example.org", false, true))
+	w.subs[len(w.subs)-1].Presented = true                                        // the accepted paper above was presented
+	w.sub("accepted", sam.ID, author("Nia", "N", "nia@example.org", false, true)) // accepted, not presented
 	w.sub("rejected", other.ID, author("Bob", "B", "bob@example.org", true, false))
 	w.sub("submitted", sam.ID, author("Cy", "C", "cy@example.org", true, true))
 	w.sub("withdrawn", other.ID, author("Wil", "W", "wil@example.org", true, true))
@@ -195,11 +197,12 @@ func TestBulkAudiences(t *testing.T) {
 	w.pending = []uuid.UUID{rev.ID}
 
 	cases := map[MailAudience][]string{
-		AllAuthors:       {"sam@example.org", "ada@example.org", "other@example.org", "bob@example.org", "cy@example.org"},
-		AcceptedAuthors:  {"sam@example.org", "ada@example.org"},
+		AllAuthors:       {"sam@example.org", "ada@example.org", "nia@example.org", "other@example.org", "bob@example.org", "cy@example.org"},
+		AcceptedAuthors:  {"sam@example.org", "ada@example.org", "nia@example.org"},
 		RejectedAuthors:  {"other@example.org", "bob@example.org"},
 		UndecidedAuthors: {"sam@example.org", "cy@example.org"},
-		Presenters:       {"ada@example.org"},
+		Presenters:       {"ada@example.org", "nia@example.org"},
+		PresentedAuthors: {"sam@example.org", "ada@example.org"},
 		PcMembers:        {"chair@example.org", "rev@example.org", "idle@example.org"},
 		PendingReviewers: {"rev@example.org"},
 	}
@@ -232,10 +235,10 @@ func TestBulkAudiences(t *testing.T) {
 	// real send: one email per recipient, personalised
 	in = SendBulkEmailJSONBody{Audience: AcceptedAuthors, Subject: "News from {{.Acronym}}", Body: "Dear {{.Name}}, see {{.ConferenceURL}}"}
 	res, err := w.svc.SendBulk(w.chair, w.conf.Slug, in)
-	if err != nil || !res.Sent || res.Recipients != 2 {
+	if err != nil || !res.Sent || res.Recipients != 3 {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if n := w.count(`SELECT count(*) FROM outgoing_emails WHERE template_key = 'bulk' AND cardinality(to_addresses) = 1`); n != 2 {
+	if n := w.count(`SELECT count(*) FROM outgoing_emails WHERE template_key = 'bulk' AND cardinality(to_addresses) = 1`); n != 3 {
 		t.Fatalf("%d bulk emails", n)
 	}
 	if w.count(`SELECT count(*) FROM outgoing_emails WHERE body_text = 'Dear Ada L, see http://site/conferences/icai-2027' AND subject = 'News from ICAI 2027'`) != 1 {

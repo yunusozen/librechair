@@ -2625,11 +2625,11 @@ export interface components {
         };
         /**
          * @description Authors = submitter and all listed authors of non-withdrawn submissions (de-duplicated).
-         *     presenters = presenting authors of accepted papers. pending_reviewers = PC members with unsubmitted reviews.
+         *     presenters = presenting authors of accepted papers. presented_authors = submitter and all listed authors of papers the chairs marked as presented. pending_reviewers = PC members with unsubmitted reviews.
          *     external_list = the recipients given in the request (announcements such as a call for papers).
          * @enum {string}
          */
-        MailAudience: "all_authors" | "accepted_authors" | "rejected_authors" | "undecided_authors" | "presenters" | "pc_members" | "pending_reviewers" | "external_list";
+        MailAudience: "all_authors" | "accepted_authors" | "rejected_authors" | "undecided_authors" | "presenters" | "presented_authors" | "pc_members" | "pending_reviewers" | "external_list";
         MailExternalRecipient: {
             email: string;
             /** @description Used for {{.Name}}, e.g. "Prof. Dr. Ada Lovelace" */
