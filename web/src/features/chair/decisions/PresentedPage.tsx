@@ -68,6 +68,7 @@ export function PresentedPage() {
   const recipients = sq.data?.certificateRecipients;
   const presentedCount = accepted.filter((r) => r.presented).length;
   const withCert = accepted.filter((r) => certs.has(r.submissionId)).length;
+  const readyRows = accepted.filter((r) => r.presented && r.hasCameraReady);
   // Selection only counts papers that are still accepted (a paper may have changed status meanwhile).
   const selectedRows = accepted.filter((r) => selected.has(r.submissionId));
   const selectedIds = selectedRows.map((r) => r.submissionId);
@@ -186,6 +187,7 @@ export function PresentedPage() {
               selectedRows={selectedRows}
               allLabel={`Issue for all presented (${presentedCount})`}
               allDisabled={presentedCount === 0}
+              readyRows={readyRows}
               onDone={(r) => toast.show(`${plural(r.issued, "certificate")} issued.`)}
             />
             <IssueCard
@@ -251,7 +253,7 @@ function PresentedToggle({ row, busy, onPresented }: { row: SubDecisionRow; busy
 function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busyIds, onToggle, onPresented, allVisibleSelected, someVisibleSelected, onToggleAll }: ListProps) {
   return (
     <>
-      <Card className="hidden overflow-x-auto xl:block">
+      <Card className="hidden overflow-x-auto 2xl:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-line bg-paper/60 text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -302,7 +304,7 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
         </table>
       </Card>
 
-      <div className="space-y-3 xl:hidden">
+      <div className="space-y-3 2xl:hidden">
         <Checkbox label="Select all shown papers" checked={allVisibleSelected} onChange={(e) => onToggleAll(e.target.checked)} />
         <ul className="space-y-3">
           {rows.map((r) => {
@@ -322,7 +324,7 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
                       <p className="mt-0.5 break-words text-xs text-muted">Presenters: {r.presenterNames || "not specified"}</p>
                     </div>
                   </div>
-                  <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-4">
+                  <div className="mt-3 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                     <PresentedToggle row={r} busy={busyIds.has(r.submissionId)} onPresented={onPresented} />
                     <div>
                       <span className="block text-xs text-muted">Camera-ready</span>
@@ -359,6 +361,7 @@ function IssueCard({
   selectedRows,
   allLabel,
   allDisabled,
+  readyRows,
   onDone,
   className,
 }: {
@@ -369,21 +372,24 @@ function IssueCard({
   selectedRows: SubDecisionRow[];
   allLabel?: string;
   allDisabled?: boolean;
+  /** Presented papers with an uploaded camera-ready (certificates only). */
+  readyRows?: SubDecisionRow[];
   onDone: (r: DocIssueResult) => void;
   className?: string;
 }) {
   const slug = useManagedSlug();
   const issue = useIssueDocuments(slug, kind);
   const [sendEmail, setSendEmail] = useState(true);
-  const [pending, setPending] = useState<"selected" | "all" | null>(null);
+  const [pending, setPending] = useState<"selected" | "all" | "ready" | null>(null);
   const [result, setResult] = useState<DocIssueResult | null>(null);
   const noun = kind === "certificate" ? "certificates" : "acceptance letters";
   const selectedCount = selectedRows.length;
   const selectedPresented = selectedRows.filter((r) => r.presented).length;
 
-  const run = (mode: "selected" | "all") => {
-    const ids = mode === "selected" ? selectedRows.map((r) => r.submissionId) : [];
-    if (mode === "selected" && ids.length === 0) return; // never send [] by accident: it means "all"
+  const readyCount = readyRows?.length ?? 0;
+  const run = (mode: "selected" | "all" | "ready") => {
+    const ids = mode === "selected" ? selectedRows.map((r) => r.submissionId) : mode === "ready" ? (readyRows ?? []).map((r) => r.submissionId) : [];
+    if (mode !== "all" && ids.length === 0) return; // never send [] by accident: it means "all"
     setResult(null);
     issue.mutate(
       { submissionIds: ids, sendEmail },
@@ -418,8 +424,13 @@ function IssueCard({
           {kind === "certificate" ? "Issue certificates for selected" : "Re-issue acceptance letters"}
           {selectedCount > 0 && ` (${selectedCount})`}
         </Button>
+        {readyRows && (
+          <Button disabled={readyCount === 0 || issue.isPending} onClick={() => setPending("ready")}>
+            Issue for presented with camera-ready ({readyCount})
+          </Button>
+        )}
         {allLabel && (
-          <Button disabled={allDisabled || issue.isPending} onClick={() => setPending("all")}>
+          <Button variant={readyRows ? "secondary" : "primary"} disabled={allDisabled || issue.isPending} onClick={() => setPending("all")}>
             {allLabel}
           </Button>
         )}
@@ -444,8 +455,10 @@ function IssueCard({
       >
         <p>
           {pending === "all"
-            ? `Certificates will be issued for all ${allLabel?.match(/\d+/)?.[0] ?? ""} presented papers.`
-            : `${title} will be issued for ${plural(selectedCount, "selected paper")}.`}
+            ? `Certificates will be issued for all ${allLabel?.match(/\d+/)?.[0] ?? ""} presented papers, including those without a camera-ready.`
+            : pending === "ready"
+              ? `Certificates will be issued for the ${readyCount} presented papers that have a camera-ready uploaded.`
+              : `${title} will be issued for ${plural(selectedCount, "selected paper")}.`}
           {kind === "certificate" && pending === "selected" && selectedPresented < selectedCount && ` ${selectedCount - selectedPresented} of them are not marked as presented and will be skipped.`}
         </p>
         <p>Any previously issued {noun} for the same recipients are revoked and replaced.</p>
