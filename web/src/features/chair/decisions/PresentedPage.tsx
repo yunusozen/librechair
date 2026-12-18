@@ -252,8 +252,8 @@ function PresentedToggle({ row, busy, onPresented }: { row: SubDecisionRow; busy
 
 function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busyIds, onToggle, onPresented, allVisibleSelected, someVisibleSelected, onToggleAll }: ListProps) {
   return (
-    <>
-      <Card className="hidden overflow-x-auto 2xl:block">
+    <div className="@container">
+      <Card className="hidden overflow-x-auto @3xl:block">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-line bg-paper/60 text-xs uppercase tracking-wide text-muted">
             <tr>
@@ -262,11 +262,9 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
               </th>
               <th scope="col" className="px-3 py-2.5 font-medium">#</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Paper</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Presenters</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Presented</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Camera-ready</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">Presented / camera-ready</th>
               <th scope="col" className="px-3 py-2.5 font-medium">Certificates</th>
-              <th scope="col" className="px-3 py-2.5 font-medium">Acceptance letter</th>
+              <th scope="col" className="px-3 py-2.5 font-medium">Letter</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -278,18 +276,19 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
                     <RowCheck checked={sel} onChange={(on) => onToggle(r.submissionId, on)} label={`Select paper ${r.number}`} />
                   </td>
                   <td className="px-3 py-3 font-medium tabular-nums text-muted">{r.number}</td>
-                  <td className="min-w-64 max-w-md px-3 py-3">
+                  <td className="min-w-52 max-w-sm px-3 py-3">
                     <Link to={reviewPaths.paper(slug, r.submissionId)} className="font-medium hover:text-brand hover:underline">
                       {r.title}
                     </Link>
+                    <p className="mt-0.5 text-xs text-muted">Presenters: {r.presenterNames || "not specified"}</p>
                     {r.trackName && <p className="mt-0.5 text-xs text-muted">Track: {r.trackName}</p>}
                   </td>
-                  <td className="max-w-xs px-3 py-3">{r.presenterNames || <span className="text-muted">Not specified</span>}</td>
                   <td className="whitespace-nowrap px-3 py-3">
                     <PresentedToggle row={r} busy={busyIds.has(r.submissionId)} onPresented={onPresented} />
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3">
-                    <CameraReadyFlag row={r} />
+                    <p className="mt-1 text-xs">
+                      <span className="text-muted">Camera-ready: </span>
+                      <CameraReadyFlag row={r} />
+                    </p>
                   </td>
                   <td className="px-3 py-3">
                     <DocStatus docs={certs.get(r.submissionId)} loading={docsLoading} noun="certificate" tz={tz} />
@@ -304,7 +303,7 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
         </table>
       </Card>
 
-      <div className="space-y-3 2xl:hidden">
+      <div className="space-y-3 @3xl:hidden">
         <Checkbox label="Select all shown papers" checked={allVisibleSelected} onChange={(e) => onToggleAll(e.target.checked)} />
         <ul className="space-y-3">
           {rows.map((r) => {
@@ -345,7 +344,7 @@ function PaperList({ rows, slug, tz, certs, letters, docsLoading, selected, busy
           })}
         </ul>
       </div>
-    </>
+    </div>
   );
 }
 
