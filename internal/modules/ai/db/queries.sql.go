@@ -11,6 +11,15 @@ import (
 	"github.com/google/uuid"
 )
 
+const clearFormatTemplate = `-- name: ClearFormatTemplate :exec
+UPDATE ai_format_rules SET template_name = '', template_pdf = NULL, updated_at = now() WHERE conference_id = $1
+`
+
+func (q *Queries) ClearFormatTemplate(ctx context.Context, conferenceID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, clearFormatTemplate, conferenceID)
+	return err
+}
+
 const getAnalysis = `-- name: GetAnalysis :one
 SELECT submission_id, source_file_id, status, model, result, error, input_tokens, output_tokens, created_at, completed_at FROM ai_analyses WHERE submission_id = $1
 `
@@ -33,6 +42,45 @@ func (q *Queries) GetAnalysis(ctx context.Context, submissionID uuid.UUID) (AiAn
 	return i, err
 }
 
+const getFormatCheck = `-- name: GetFormatCheck :one
+SELECT submission_id, source_file_id, status, model, result, error, input_tokens, output_tokens, created_at, completed_at FROM ai_format_checks WHERE submission_id = $1
+`
+
+func (q *Queries) GetFormatCheck(ctx context.Context, submissionID uuid.UUID) (AiFormatCheck, error) {
+	row := q.db.QueryRow(ctx, getFormatCheck, submissionID)
+	var i AiFormatCheck
+	err := row.Scan(
+		&i.SubmissionID,
+		&i.SourceFileID,
+		&i.Status,
+		&i.Model,
+		&i.Result,
+		&i.Error,
+		&i.InputTokens,
+		&i.OutputTokens,
+		&i.CreatedAt,
+		&i.CompletedAt,
+	)
+	return i, err
+}
+
+const getFormatRules = `-- name: GetFormatRules :one
+SELECT conference_id, rules, template_name, template_pdf, updated_at FROM ai_format_rules WHERE conference_id = $1
+`
+
+func (q *Queries) GetFormatRules(ctx context.Context, conferenceID uuid.UUID) (AiFormatRule, error) {
+	row := q.db.QueryRow(ctx, getFormatRules, conferenceID)
+	var i AiFormatRule
+	err := row.Scan(
+		&i.ConferenceID,
+		&i.Rules,
+		&i.TemplateName,
+		&i.TemplatePdf,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listAnalyses = `-- name: ListAnalyses :many
 SELECT submission_id, source_file_id, status, model, result, error, input_tokens, output_tokens, created_at, completed_at FROM ai_analyses WHERE submission_id = ANY($1::uuid[])
 `
@@ -46,6 +94,41 @@ func (q *Queries) ListAnalyses(ctx context.Context, ids []uuid.UUID) ([]AiAnalys
 	items := []AiAnalysis{}
 	for rows.Next() {
 		var i AiAnalysis
+		if err := rows.Scan(
+			&i.SubmissionID,
+			&i.SourceFileID,
+			&i.Status,
+			&i.Model,
+			&i.Result,
+			&i.Error,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CreatedAt,
+			&i.CompletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFormatChecks = `-- name: ListFormatChecks :many
+SELECT submission_id, source_file_id, status, model, result, error, input_tokens, output_tokens, created_at, completed_at FROM ai_format_checks WHERE submission_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListFormatChecks(ctx context.Context, ids []uuid.UUID) ([]AiFormatCheck, error) {
+	rows, err := q.db.Query(ctx, listFormatChecks, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []AiFormatCheck{}
+	for rows.Next() {
+		var i AiFormatCheck
 		if err := rows.Scan(
 			&i.SubmissionID,
 			&i.SourceFileID,
@@ -135,6 +218,119 @@ func (q *Queries) MarkFinished(ctx context.Context, arg MarkFinishedParams) (int
 	return result.RowsAffected(), nil
 }
 
+const markFormatDone = `-- name: MarkFormatDone :execrows
+UPDATE ai_format_checks
+SET status = 'done', model = $3, result = $4, error = '',
+    input_tokens = input_tokens + $5::int, output_tokens = output_tokens + $6::int,
+    completed_at = now()
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkFormatDoneParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+	Model        string
+	Result       []byte
+	InputTokens  int32
+	OutputTokens int32
+}
+
+func (q *Queries) MarkFormatDone(ctx context.Context, arg MarkFormatDoneParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markFormatDone,
+		arg.SubmissionID,
+		arg.SourceFileID,
+		arg.Model,
+		arg.Result,
+		arg.InputTokens,
+		arg.OutputTokens,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markFormatFinished = `-- name: MarkFormatFinished :execrows
+UPDATE ai_format_checks
+SET status = $4::text, error = $5::text, model = $3,
+    input_tokens = input_tokens + $6::int, output_tokens = output_tokens + $7::int,
+    completed_at = now()
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkFormatFinishedParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+	Model        string
+	Status       string
+	Error        string
+	InputTokens  int32
+	OutputTokens int32
+}
+
+func (q *Queries) MarkFormatFinished(ctx context.Context, arg MarkFormatFinishedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markFormatFinished,
+		arg.SubmissionID,
+		arg.SourceFileID,
+		arg.Model,
+		arg.Status,
+		arg.Error,
+		arg.InputTokens,
+		arg.OutputTokens,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markFormatRetrying = `-- name: MarkFormatRetrying :execrows
+UPDATE ai_format_checks
+SET status = 'pending', error = $3,
+    input_tokens = input_tokens + $4::int, output_tokens = output_tokens + $5::int
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkFormatRetryingParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+	Error        string
+	InputTokens  int32
+	OutputTokens int32
+}
+
+func (q *Queries) MarkFormatRetrying(ctx context.Context, arg MarkFormatRetryingParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markFormatRetrying,
+		arg.SubmissionID,
+		arg.SourceFileID,
+		arg.Error,
+		arg.InputTokens,
+		arg.OutputTokens,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const markFormatRunning = `-- name: MarkFormatRunning :execrows
+UPDATE ai_format_checks SET status = 'running'
+WHERE submission_id = $1 AND source_file_id = $2 AND status IN ('pending', 'running')
+`
+
+type MarkFormatRunningParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+}
+
+func (q *Queries) MarkFormatRunning(ctx context.Context, arg MarkFormatRunningParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markFormatRunning, arg.SubmissionID, arg.SourceFileID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const markRetrying = `-- name: MarkRetrying :execrows
 UPDATE ai_analyses
 SET status = 'pending', error = $3,
@@ -199,5 +395,54 @@ type QueueAnalysisParams struct {
 // they add up everything spent on the submission.
 func (q *Queries) QueueAnalysis(ctx context.Context, arg QueueAnalysisParams) error {
 	_, err := q.db.Exec(ctx, queueAnalysis, arg.SubmissionID, arg.SourceFileID)
+	return err
+}
+
+const queueFormatCheck = `-- name: QueueFormatCheck :exec
+INSERT INTO ai_format_checks (submission_id, source_file_id, status)
+VALUES ($1, $2, 'pending')
+ON CONFLICT (submission_id) DO UPDATE
+SET source_file_id = EXCLUDED.source_file_id, status = 'pending', model = '', result = '{}', error = '',
+    created_at = now(), completed_at = NULL
+`
+
+type QueueFormatCheckParams struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+}
+
+func (q *Queries) QueueFormatCheck(ctx context.Context, arg QueueFormatCheckParams) error {
+	_, err := q.db.Exec(ctx, queueFormatCheck, arg.SubmissionID, arg.SourceFileID)
+	return err
+}
+
+const setFormatTemplate = `-- name: SetFormatTemplate :exec
+INSERT INTO ai_format_rules (conference_id, template_name, template_pdf) VALUES ($1, $2, $3)
+ON CONFLICT (conference_id) DO UPDATE SET template_name = EXCLUDED.template_name, template_pdf = EXCLUDED.template_pdf, updated_at = now()
+`
+
+type SetFormatTemplateParams struct {
+	ConferenceID uuid.UUID
+	TemplateName string
+	TemplatePdf  []byte
+}
+
+func (q *Queries) SetFormatTemplate(ctx context.Context, arg SetFormatTemplateParams) error {
+	_, err := q.db.Exec(ctx, setFormatTemplate, arg.ConferenceID, arg.TemplateName, arg.TemplatePdf)
+	return err
+}
+
+const upsertFormatRules = `-- name: UpsertFormatRules :exec
+INSERT INTO ai_format_rules (conference_id, rules) VALUES ($1, $2)
+ON CONFLICT (conference_id) DO UPDATE SET rules = EXCLUDED.rules, updated_at = now()
+`
+
+type UpsertFormatRulesParams struct {
+	ConferenceID uuid.UUID
+	Rules        string
+}
+
+func (q *Queries) UpsertFormatRules(ctx context.Context, arg UpsertFormatRulesParams) error {
+	_, err := q.db.Exec(ctx, upsertFormatRules, arg.ConferenceID, arg.Rules)
 	return err
 }

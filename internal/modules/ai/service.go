@@ -133,6 +133,9 @@ func (s *Service) queueTx(ctx context.Context, tx pgx.Tx, subID, fileID uuid.UUI
 // OnPaperUploaded handles events.PaperUploaded: every new paper version of a conference with AI enabled
 // is analysed (superseding any earlier analysis).
 func (s *Service) OnPaperUploaded(ctx context.Context, subID, fileID uuid.UUID, kind string) error {
+	if kind == kindCameraReady {
+		return s.onCameraReadyUploaded(ctx, subID, fileID)
+	}
 	if kind != kindPaper || !s.opts.Available {
 		return nil
 	}

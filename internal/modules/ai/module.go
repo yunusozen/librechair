@@ -21,6 +21,7 @@ type Module struct {
 // NewModule registers the analysis worker and the paper upload subscription.
 func NewModule(svc *Service, q *queue.Queue, bus *events.Bus) *Module {
 	river.AddWorker(q.Workers, &analyzeWorker{svc: svc})
+	river.AddWorker(q.Workers, &formatWorker{svc: svc})
 	events.Subscribe(bus, "ai", func(ctx context.Context, e events.PaperUploaded) error {
 		return svc.OnPaperUploaded(ctx, e.SubmissionID, e.FileID, e.Kind)
 	})

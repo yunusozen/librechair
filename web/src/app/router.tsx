@@ -112,6 +112,11 @@ const manageChildren = [
   }),
   createRoute({
     getParentRoute: () => manageRoute,
+    path: "format-check",
+    component: lazyRouteComponent(() => import("@/features/chair/format/FormatCheckPage"), "FormatCheckPage"),
+  }),
+  createRoute({
+    getParentRoute: () => manageRoute,
     path: "decisions",
     component: lazyRouteComponent(() => import("@/features/chair/decisions/DecisionsPage"), "DecisionsPage"),
   }),

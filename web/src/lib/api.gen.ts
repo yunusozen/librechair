@@ -1306,6 +1306,124 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/conferences/{slug}/ai/format-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Camera-ready format rules and the model paper (template) used by the format check. */
+        get: operations["chairGetFormatRules"];
+        /** Save the format rules text. */
+        put: operations["chairSetFormatRules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/format-rules/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /** Upload the model paper (PDF, raw request body, at most 10 MB). */
+        put: operations["chairSetFormatTemplate"];
+        post?: never;
+        /** Remove the model paper. */
+        delete: operations["chairDeleteFormatTemplate"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/format-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Format check status of every submission that has a camera-ready file. */
+        get: operations["chairListFormatChecks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/format-checks/check-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue checks for camera-ready files that have none, a failed one, or an outdated one. */
+        post: operations["chairCheckAllFormats"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/format-checks/{submissionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        /** Rule-by-rule result for one camera-ready file. */
+        get: operations["chairGetFormatCheck"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/ai/format-checks/{submissionId}/rerun": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a fresh check of the current camera-ready file. */
+        post: operations["chairRerunFormatCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/conferences/{slug}/email-templates": {
         parameters: {
             query?: never;
@@ -2624,6 +2742,67 @@ export interface components {
             inputTokens: number;
             outputTokens: number;
             paperVersion?: number | null;
+            /** Format: date-time */
+            completedAt?: string | null;
+        };
+        FormatRules: {
+            rules: string;
+            hasTemplate: boolean;
+            templateName: string;
+            templateSize: number;
+            /** Format: date-time */
+            updatedAt?: string | null;
+        };
+        FormatItem: {
+            /** @description The rule that was checked */
+            name: string;
+            /** @enum {string} */
+            status: "pass" | "fail" | "unsure";
+            detail: string;
+            detailTr: string;
+        };
+        FormatOverviewItem: {
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            presented: boolean;
+            status: components["schemas"]["AiStatus"];
+            /** @enum {string|null} */
+            verdict?: "pass" | "fail" | "unsure" | null;
+            failCount: number;
+            unsureCount: number;
+            error?: string | null;
+            inputTokens: number;
+            outputTokens: number;
+            /** Format: date-time */
+            completedAt?: string | null;
+        };
+        FormatOverview: {
+            available: boolean;
+            enabled: boolean;
+            hasRules: boolean;
+            model?: string;
+            items: components["schemas"]["FormatOverviewItem"][];
+            totalInputTokens: number;
+            totalOutputTokens: number;
+        };
+        FormatCheck: {
+            /** Format: uuid */
+            submissionId: string;
+            number: number;
+            title: string;
+            status: components["schemas"]["AiStatus"];
+            /** @enum {string|null} */
+            verdict?: "pass" | "fail" | "unsure" | null;
+            model?: string | null;
+            error?: string | null;
+            summary?: string | null;
+            summaryTr?: string | null;
+            pages?: number | null;
+            checks: components["schemas"]["FormatItem"][];
+            inputTokens: number;
+            outputTokens: number;
             /** Format: date-time */
             completedAt?: string | null;
         };
@@ -4714,6 +4893,201 @@ export interface operations {
         };
     };
     chairRerunAnalysis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    chairGetFormatRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatRules"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    chairSetFormatRules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    rules: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatRules"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    chairSetFormatTemplate: {
+        parameters: {
+            query?: {
+                name?: string;
+            };
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/pdf": string;
+            };
+        };
+        responses: {
+            /** @description Saved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatRules"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    chairDeleteFormatTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    chairListFormatChecks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatOverview"];
+                };
+            };
+            403: components["responses"]["Error"];
+        };
+    };
+    chairCheckAllFormats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Number queued */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        queued: number;
+                    };
+                };
+            };
+            409: components["responses"]["Error"];
+        };
+    };
+    chairGetFormatCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+                submissionId: components["parameters"]["SubmissionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Check */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FormatCheck"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    chairRerunFormatCheck: {
         parameters: {
             query?: never;
             header?: never;

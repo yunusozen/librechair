@@ -4,6 +4,7 @@
 package ai
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -37,6 +38,69 @@ func (e AiStatus) Valid() bool {
 	case Running:
 		return true
 	case Skipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FormatCheckVerdict.
+const (
+	FormatCheckVerdictFail   FormatCheckVerdict = "fail"
+	FormatCheckVerdictPass   FormatCheckVerdict = "pass"
+	FormatCheckVerdictUnsure FormatCheckVerdict = "unsure"
+)
+
+// Valid indicates whether the value is a known member of the FormatCheckVerdict enum.
+func (e FormatCheckVerdict) Valid() bool {
+	switch e {
+	case FormatCheckVerdictFail:
+		return true
+	case FormatCheckVerdictPass:
+		return true
+	case FormatCheckVerdictUnsure:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FormatItemStatus.
+const (
+	FormatItemStatusFail   FormatItemStatus = "fail"
+	FormatItemStatusPass   FormatItemStatus = "pass"
+	FormatItemStatusUnsure FormatItemStatus = "unsure"
+)
+
+// Valid indicates whether the value is a known member of the FormatItemStatus enum.
+func (e FormatItemStatus) Valid() bool {
+	switch e {
+	case FormatItemStatusFail:
+		return true
+	case FormatItemStatusPass:
+		return true
+	case FormatItemStatusUnsure:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FormatOverviewItemVerdict.
+const (
+	FormatOverviewItemVerdictFail   FormatOverviewItemVerdict = "fail"
+	FormatOverviewItemVerdictPass   FormatOverviewItemVerdict = "pass"
+	FormatOverviewItemVerdictUnsure FormatOverviewItemVerdict = "unsure"
+)
+
+// Valid indicates whether the value is a known member of the FormatOverviewItemVerdict enum.
+func (e FormatOverviewItemVerdict) Valid() bool {
+	switch e {
+	case FormatOverviewItemVerdictFail:
+		return true
+	case FormatOverviewItemVerdictPass:
+		return true
+	case FormatOverviewItemVerdictUnsure:
 		return true
 	default:
 		return false
@@ -140,6 +204,79 @@ type ErrorResponse struct {
 	} `json:"error"`
 }
 
+// FormatCheck defines model for FormatCheck.
+type FormatCheck struct {
+	Checks       []FormatItem        `json:"checks"`
+	CompletedAt  *time.Time          `json:"completedAt"`
+	Error        *string             `json:"error"`
+	InputTokens  int                 `json:"inputTokens"`
+	Model        *string             `json:"model"`
+	Number       int                 `json:"number"`
+	OutputTokens int                 `json:"outputTokens"`
+	Pages        *int                `json:"pages"`
+	Status       AiStatus            `json:"status"`
+	SubmissionId openapi_types.UUID  `json:"submissionId"`
+	Summary      *string             `json:"summary"`
+	SummaryTr    *string             `json:"summaryTr"`
+	Title        string              `json:"title"`
+	Verdict      *FormatCheckVerdict `json:"verdict"`
+}
+
+// FormatCheckVerdict defines model for FormatCheck.Verdict.
+type FormatCheckVerdict string
+
+// FormatItem defines model for FormatItem.
+type FormatItem struct {
+	Detail   string `json:"detail"`
+	DetailTr string `json:"detailTr"`
+
+	// Name The rule that was checked
+	Name   string           `json:"name"`
+	Status FormatItemStatus `json:"status"`
+}
+
+// FormatItemStatus defines model for FormatItem.Status.
+type FormatItemStatus string
+
+// FormatOverview defines model for FormatOverview.
+type FormatOverview struct {
+	Available         bool                 `json:"available"`
+	Enabled           bool                 `json:"enabled"`
+	HasRules          bool                 `json:"hasRules"`
+	Items             []FormatOverviewItem `json:"items"`
+	Model             *string              `json:"model,omitempty"`
+	TotalInputTokens  int                  `json:"totalInputTokens"`
+	TotalOutputTokens int                  `json:"totalOutputTokens"`
+}
+
+// FormatOverviewItem defines model for FormatOverviewItem.
+type FormatOverviewItem struct {
+	CompletedAt  *time.Time                 `json:"completedAt"`
+	Error        *string                    `json:"error"`
+	FailCount    int                        `json:"failCount"`
+	InputTokens  int                        `json:"inputTokens"`
+	Number       int                        `json:"number"`
+	OutputTokens int                        `json:"outputTokens"`
+	Presented    bool                       `json:"presented"`
+	Status       AiStatus                   `json:"status"`
+	SubmissionId openapi_types.UUID         `json:"submissionId"`
+	Title        string                     `json:"title"`
+	UnsureCount  int                        `json:"unsureCount"`
+	Verdict      *FormatOverviewItemVerdict `json:"verdict"`
+}
+
+// FormatOverviewItemVerdict defines model for FormatOverviewItem.Verdict.
+type FormatOverviewItemVerdict string
+
+// FormatRules defines model for FormatRules.
+type FormatRules struct {
+	HasTemplate  bool       `json:"hasTemplate"`
+	Rules        string     `json:"rules"`
+	TemplateName string     `json:"templateName"`
+	TemplateSize int        `json:"templateSize"`
+	UpdatedAt    *time.Time `json:"updatedAt"`
+}
+
 // Slug defines model for Slug.
 type Slug = string
 
@@ -148,6 +285,19 @@ type SubmissionId = openapi_types.UUID
 
 // Error defines model for Error.
 type Error = ErrorResponse
+
+// ChairSetFormatRulesJSONBody defines body for ChairSetFormatRules for application/json ContentType.
+type ChairSetFormatRulesJSONBody struct {
+	Rules string `json:"rules"`
+}
+
+// ChairSetFormatTemplateParams defines parameters for ChairSetFormatTemplate.
+type ChairSetFormatTemplateParams struct {
+	Name *string `form:"name,omitempty" json:"name,omitempty"`
+}
+
+// ChairSetFormatRulesJSONRequestBody defines body for ChairSetFormatRules for application/json ContentType.
+type ChairSetFormatRulesJSONRequestBody ChairSetFormatRulesJSONBody
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -163,6 +313,30 @@ type ServerInterface interface {
 	// ChairAnalyzeAll Queue analyses for active submissions that have none or whose analysis failed.
 	// (POST /api/conferences/{slug}/ai/analyze-all)
 	ChairAnalyzeAll(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairListFormatChecks Format check status of every submission that has a camera-ready file.
+	// (GET /api/conferences/{slug}/ai/format-checks)
+	ChairListFormatChecks(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairCheckAllFormats Queue checks for camera-ready files that have none, a failed one, or an outdated one.
+	// (POST /api/conferences/{slug}/ai/format-checks/check-all)
+	ChairCheckAllFormats(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairGetFormatCheck Rule-by-rule result for one camera-ready file.
+	// (GET /api/conferences/{slug}/ai/format-checks/{submissionId})
+	ChairGetFormatCheck(w http.ResponseWriter, r *http.Request, slug Slug, submissionId SubmissionId)
+	// ChairRerunFormatCheck Queue a fresh check of the current camera-ready file.
+	// (POST /api/conferences/{slug}/ai/format-checks/{submissionId}/rerun)
+	ChairRerunFormatCheck(w http.ResponseWriter, r *http.Request, slug Slug, submissionId SubmissionId)
+	// ChairGetFormatRules Camera-ready format rules and the model paper (template) used by the format check.
+	// (GET /api/conferences/{slug}/ai/format-rules)
+	ChairGetFormatRules(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairSetFormatRules Save the format rules text.
+	// (PUT /api/conferences/{slug}/ai/format-rules)
+	ChairSetFormatRules(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairDeleteFormatTemplate Remove the model paper.
+	// (DELETE /api/conferences/{slug}/ai/format-rules/template)
+	ChairDeleteFormatTemplate(w http.ResponseWriter, r *http.Request, slug Slug)
+	// ChairSetFormatTemplate Upload the model paper (PDF, raw request body, at most 10 MB).
+	// (PUT /api/conferences/{slug}/ai/format-rules/template)
+	ChairSetFormatTemplate(w http.ResponseWriter, r *http.Request, slug Slug, params ChairSetFormatTemplateParams)
 }
 
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
@@ -189,6 +363,54 @@ func (_ Unimplemented) ChairRerunAnalysis(w http.ResponseWriter, r *http.Request
 // ChairAnalyzeAll Queue analyses for active submissions that have none or whose analysis failed.
 // (POST /api/conferences/{slug}/ai/analyze-all)
 func (_ Unimplemented) ChairAnalyzeAll(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairListFormatChecks Format check status of every submission that has a camera-ready file.
+// (GET /api/conferences/{slug}/ai/format-checks)
+func (_ Unimplemented) ChairListFormatChecks(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairCheckAllFormats Queue checks for camera-ready files that have none, a failed one, or an outdated one.
+// (POST /api/conferences/{slug}/ai/format-checks/check-all)
+func (_ Unimplemented) ChairCheckAllFormats(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairGetFormatCheck Rule-by-rule result for one camera-ready file.
+// (GET /api/conferences/{slug}/ai/format-checks/{submissionId})
+func (_ Unimplemented) ChairGetFormatCheck(w http.ResponseWriter, r *http.Request, slug Slug, submissionId SubmissionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairRerunFormatCheck Queue a fresh check of the current camera-ready file.
+// (POST /api/conferences/{slug}/ai/format-checks/{submissionId}/rerun)
+func (_ Unimplemented) ChairRerunFormatCheck(w http.ResponseWriter, r *http.Request, slug Slug, submissionId SubmissionId) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairGetFormatRules Camera-ready format rules and the model paper (template) used by the format check.
+// (GET /api/conferences/{slug}/ai/format-rules)
+func (_ Unimplemented) ChairGetFormatRules(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairSetFormatRules Save the format rules text.
+// (PUT /api/conferences/{slug}/ai/format-rules)
+func (_ Unimplemented) ChairSetFormatRules(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairDeleteFormatTemplate Remove the model paper.
+// (DELETE /api/conferences/{slug}/ai/format-rules/template)
+func (_ Unimplemented) ChairDeleteFormatTemplate(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// ChairSetFormatTemplate Upload the model paper (PDF, raw request body, at most 10 MB).
+// (PUT /api/conferences/{slug}/ai/format-rules/template)
+func (_ Unimplemented) ChairSetFormatTemplate(w http.ResponseWriter, r *http.Request, slug Slug, params ChairSetFormatTemplateParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -323,6 +545,248 @@ func (siw *ServerInterfaceWrapper) ChairAnalyzeAll(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ChairListFormatChecks operation middleware
+func (siw *ServerInterfaceWrapper) ChairListFormatChecks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairListFormatChecks(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairCheckAllFormats operation middleware
+func (siw *ServerInterfaceWrapper) ChairCheckAllFormats(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairCheckAllFormats(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairGetFormatCheck operation middleware
+func (siw *ServerInterfaceWrapper) ChairGetFormatCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "submissionId" -------------
+	var submissionId SubmissionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "submissionId", chi.URLParam(r, "submissionId"), &submissionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "submissionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairGetFormatCheck(w, r, slug, submissionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairRerunFormatCheck operation middleware
+func (siw *ServerInterfaceWrapper) ChairRerunFormatCheck(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "submissionId" -------------
+	var submissionId SubmissionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "submissionId", chi.URLParam(r, "submissionId"), &submissionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "submissionId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairRerunFormatCheck(w, r, slug, submissionId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairGetFormatRules operation middleware
+func (siw *ServerInterfaceWrapper) ChairGetFormatRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairGetFormatRules(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairSetFormatRules operation middleware
+func (siw *ServerInterfaceWrapper) ChairSetFormatRules(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairSetFormatRules(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairDeleteFormatTemplate operation middleware
+func (siw *ServerInterfaceWrapper) ChairDeleteFormatTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairDeleteFormatTemplate(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ChairSetFormatTemplate operation middleware
+func (siw *ServerInterfaceWrapper) ChairSetFormatTemplate(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ChairSetFormatTemplateParams
+
+	// ------------- Optional query parameter "name" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "name", r.URL.Query(), &params.Name, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "name"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ChairSetFormatTemplate(w, r, slug, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -448,6 +912,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/conferences/{slug}/ai/analyses/{submissionId}/rerun", wrapper.ChairRerunAnalysis)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/conferences/{slug}/ai/format-rules", wrapper.ChairGetFormatRules)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/conferences/{slug}/ai/format-rules", wrapper.ChairSetFormatRules)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/conferences/{slug}/ai/format-rules/template", wrapper.ChairDeleteFormatTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/conferences/{slug}/ai/format-rules/template", wrapper.ChairSetFormatTemplate)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/conferences/{slug}/ai/format-checks", wrapper.ChairListFormatChecks)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/conferences/{slug}/ai/format-checks/check-all", wrapper.ChairCheckAllFormats)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/conferences/{slug}/ai/format-checks/{submissionId}", wrapper.ChairGetFormatCheck)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/conferences/{slug}/ai/format-checks/{submissionId}/rerun", wrapper.ChairRerunFormatCheck)
 	})
 
 	return r

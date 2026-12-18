@@ -1731,6 +1731,160 @@ paths:
           description: Queued
         "409":
           $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/format-rules:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: chairGetFormatRules
+      tags:
+        - ai
+      summary: Camera-ready format rules and the model paper (template) used by the
+        format check.
+      responses:
+        "200":
+          description: Rules
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatRules"
+        "403":
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: chairSetFormatRules
+      tags:
+        - ai
+      summary: Save the format rules text.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - rules
+              properties:
+                rules:
+                  type: string
+                  maxLength: 20000
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatRules"
+        "400":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/format-rules/template:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    put:
+      operationId: chairSetFormatTemplate
+      tags:
+        - ai
+      summary: Upload the model paper (PDF, raw request body, at most 10 MB).
+      parameters:
+        - name: name
+          in: query
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/pdf:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatRules"
+        "400":
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: chairDeleteFormatTemplate
+      tags:
+        - ai
+      summary: Remove the model paper.
+      responses:
+        "204":
+          description: Removed
+  /api/conferences/{slug}/ai/format-checks:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      operationId: chairListFormatChecks
+      tags:
+        - ai
+      summary: Format check status of every submission that has a camera-ready file.
+      responses:
+        "200":
+          description: Checks
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatOverview"
+        "403":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/format-checks/check-all:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: chairCheckAllFormats
+      tags:
+        - ai
+      summary: Queue checks for camera-ready files that have none, a failed one, or an
+        outdated one.
+      responses:
+        "200":
+          description: Number queued
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - queued
+                properties:
+                  queued:
+                    type: integer
+        "409":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/format-checks/{submissionId}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - $ref: "#/components/parameters/SubmissionId"
+    get:
+      operationId: chairGetFormatCheck
+      tags:
+        - ai
+      summary: Rule-by-rule result for one camera-ready file.
+      responses:
+        "200":
+          description: Check
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FormatCheck"
+        "404":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/ai/format-checks/{submissionId}/rerun:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+      - $ref: "#/components/parameters/SubmissionId"
+    post:
+      operationId: chairRerunFormatCheck
+      tags:
+        - ai
+      summary: Queue a fresh check of the current camera-ready file.
+      responses:
+        "202":
+          description: Queued
+        "409":
+          $ref: "#/components/responses/Error"
   /api/conferences/{slug}/email-templates:
     parameters:
       - $ref: "#/components/parameters/Slug"
@@ -4764,6 +4918,173 @@ components:
         paperVersion:
           type: integer
           nullable: true
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+    FormatRules:
+      type: object
+      required:
+        - rules
+        - hasTemplate
+        - templateName
+        - templateSize
+      properties:
+        rules:
+          type: string
+        hasTemplate:
+          type: boolean
+        templateName:
+          type: string
+        templateSize:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+    FormatItem:
+      type: object
+      required:
+        - name
+        - status
+        - detail
+        - detailTr
+      properties:
+        name:
+          type: string
+          description: The rule that was checked
+        status:
+          type: string
+          enum:
+            - pass
+            - fail
+            - unsure
+        detail:
+          type: string
+        detailTr:
+          type: string
+    FormatOverviewItem:
+      type: object
+      required:
+        - submissionId
+        - number
+        - title
+        - presented
+        - status
+        - failCount
+        - unsureCount
+        - inputTokens
+        - outputTokens
+      properties:
+        submissionId:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        title:
+          type: string
+        presented:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/AiStatus"
+        verdict:
+          type: string
+          enum:
+            - pass
+            - fail
+            - unsure
+          nullable: true
+        failCount:
+          type: integer
+        unsureCount:
+          type: integer
+        error:
+          type: string
+          nullable: true
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
+        completedAt:
+          type: string
+          format: date-time
+          nullable: true
+    FormatOverview:
+      type: object
+      required:
+        - available
+        - enabled
+        - hasRules
+        - items
+        - totalInputTokens
+        - totalOutputTokens
+      properties:
+        available:
+          type: boolean
+        enabled:
+          type: boolean
+        hasRules:
+          type: boolean
+        model:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatOverviewItem"
+        totalInputTokens:
+          type: integer
+        totalOutputTokens:
+          type: integer
+    FormatCheck:
+      type: object
+      required:
+        - submissionId
+        - number
+        - title
+        - status
+        - checks
+        - inputTokens
+        - outputTokens
+      properties:
+        submissionId:
+          type: string
+          format: uuid
+        number:
+          type: integer
+        title:
+          type: string
+        status:
+          $ref: "#/components/schemas/AiStatus"
+        verdict:
+          type: string
+          enum:
+            - pass
+            - fail
+            - unsure
+          nullable: true
+        model:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        summary:
+          type: string
+          nullable: true
+        summaryTr:
+          type: string
+          nullable: true
+        pages:
+          type: integer
+          nullable: true
+        checks:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatItem"
+        inputTokens:
+          type: integer
+        outputTokens:
+          type: integer
         completedAt:
           type: string
           format: date-time

@@ -81,3 +81,21 @@ func orNone(s string) string {
 	}
 	return s
 }
+
+var _ FormatChecker = FakeAnalyzer{}
+
+// CheckFormat returns a deterministic placeholder result.
+func (FakeAnalyzer) CheckFormat(ctx context.Context, in FormatInput) (FormatOutput, error) {
+	if err := ctx.Err(); err != nil {
+		return FormatOutput{}, err
+	}
+	status, detail := "pass", fmt.Sprintf("[Simulated] %d pages.", in.Pages)
+	if in.Pages > 6 {
+		status, detail = "fail", fmt.Sprintf("[Simulated] %d pages; the limit is 6.", in.Pages)
+	}
+	return FormatOutput{Model: FakeModel, InputTokens: 1000, OutputTokens: 300, Result: FormatResult{
+		Summary:   "[Simulated AI output] Only the page count was looked at.",
+		SummaryTr: "[Simüle] Yalnızca sayfa sayısına bakıldı.",
+		Checks:    []formatItem{{Name: "Page count", Status: status, Detail: detail, DetailTr: detail}},
+	}}, nil
+}

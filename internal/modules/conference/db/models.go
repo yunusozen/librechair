@@ -24,6 +24,27 @@ type AiAnalysis struct {
 	CompletedAt  *time.Time
 }
 
+type AiFormatCheck struct {
+	SubmissionID uuid.UUID
+	SourceFileID uuid.NullUUID
+	Status       string
+	Model        string
+	Result       []byte
+	Error        string
+	InputTokens  int32
+	OutputTokens int32
+	CreatedAt    time.Time
+	CompletedAt  *time.Time
+}
+
+type AiFormatRule struct {
+	ConferenceID uuid.UUID
+	Rules        string
+	TemplateName string
+	TemplatePdf  []byte
+	UpdatedAt    time.Time
+}
+
 type Author struct {
 	ID              uuid.UUID
 	SubmissionID    uuid.UUID
