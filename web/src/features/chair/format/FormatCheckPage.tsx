@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { CheckCircle2, FileCheck2, Loader2, RotateCw, Trash2, Upload, Wand2, XCircle, HelpCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileCheck2, Loader2, RotateCw, Trash2, Upload, Wand2, XCircle, HelpCircle } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -186,7 +186,7 @@ export function FormatCheckPage() {
                 <th className="px-3 py-2.5 font-medium">#</th>
                 <th className="px-3 py-2.5 font-medium">Paper</th>
                 <th className="px-3 py-2.5 font-medium">Result</th>
-                <th className="px-3 py-2.5 font-medium">Fail / unsure</th>
+                <th className="px-3 py-2.5 font-medium">Fail / unsure / notes</th>
                 <th className="px-3 py-2.5" />
               </tr>
             </thead>
@@ -204,7 +204,7 @@ export function FormatCheckPage() {
                   <td className="px-3 py-3">
                     <ResultBadge item={i} />
                   </td>
-                  <td className="px-3 py-3 tabular-nums">{i.status === "done" ? `${i.failCount} / ${i.unsureCount}` : "—"}</td>
+                  <td className="px-3 py-3 tabular-nums">{i.status === "done" ? `${i.failCount} / ${i.unsureCount} / ${i.warnCount}` : "—"}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-right">
                     <Button variant="secondary" className="mr-2 h-8 px-3" disabled={i.status !== "done"} onClick={() => setViewing(i)}>
                       Details
@@ -257,6 +257,8 @@ function CheckDialog({ slug, item, onClose }: { slug: string; item: FormatOvervi
                   <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-label="Pass" />
                 ) : k.status === "fail" ? (
                   <XCircle className="mt-0.5 size-4 shrink-0 text-danger" aria-label="Fail" />
+                ) : k.status === "warn" ? (
+                  <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[#8a6320]" aria-label="Recommendation not followed" />
                 ) : (
                   <HelpCircle className="mt-0.5 size-4 shrink-0 text-muted" aria-label="Unsure" />
                 )}

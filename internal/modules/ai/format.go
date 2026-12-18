@@ -47,12 +47,14 @@ type FormatInput struct {
 	Title          string
 	Pages          int
 	PageSize       string
+	Layout         *layoutFacts // measured with poppler; nil when unavailable
+	TemplateLayout *layoutFacts
 }
 
 // formatItem is one checked rule.
 type formatItem struct {
 	Name     string `json:"name"`
-	Status   string `json:"status"` // pass | fail | unsure
+	Status   string `json:"status"` // pass | fail | warn | unsure
 	Detail   string `json:"detail"`
 	DetailTr string `json:"detailTr"`
 }
@@ -86,13 +88,15 @@ func (r FormatResult) verdict() string {
 	return v
 }
 
-func (r FormatResult) counts() (fail, unsure int) {
+func (r FormatResult) counts() (fail, unsure, warn int) {
 	for _, c := range r.Checks {
 		switch c.Status {
 		case "fail":
 			fail++
 		case "unsure":
 			unsure++
+		case "warn":
+			warn++
 		}
 	}
 	return
@@ -106,7 +110,7 @@ func normalizeFormat(r FormatResult) FormatResult {
 		if c.Name == "" {
 			continue
 		}
-		if c.Status != "pass" && c.Status != "fail" {
+		if c.Status != "pass" && c.Status != "fail" && c.Status != "warn" {
 			c.Status = "unsure"
 		}
 		out = append(out, c)
@@ -292,6 +296,10 @@ func (s *Service) formatInput(ctx context.Context, subID, fileID uuid.UUID) (For
 	}
 	in := FormatInput{PDF: pdf, Template: rules.TemplatePdf, Rules: rules.Rules, ConferenceName: conf.Name, Title: sub.Title}
 	in.Pages, in.PageSize = pdfFacts(pdf)
+	in.Layout = measurePDF(ctx, pdf)
+	if len(rules.TemplatePdf) > 0 {
+		in.TemplateLayout = measurePDF(ctx, rules.TemplatePdf)
+	}
 	return in, nil
 }
 
@@ -437,7 +445,7 @@ func (s *Service) ListFormatChecks(ctx context.Context, slug string) (FormatOver
 				res := decodeFormat(row)
 				v := FormatOverviewItemVerdict(res.verdict())
 				it.Verdict = &v
-				it.FailCount, it.UnsureCount = res.counts()
+				it.FailCount, it.UnsureCount, it.WarnCount = res.counts()
 			}
 		}
 		out.TotalInputTokens += it.InputTokens

@@ -19,10 +19,15 @@ COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/librechair ./cmd/librechair \
  && mkdir -p /out/data/storage
 
-# 3. Runtime: no shell, runs as a non-root user
-FROM gcr.io/distroless/static-debian12:nonroot
+# 3. Runtime: runs as a non-root user. poppler-utils measures camera-ready PDFs (margins, font sizes, fonts).
+FROM debian:12-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates tzdata poppler-utils \
+ && rm -rf /var/lib/apt/lists/* \
+ && groupadd -g 65532 nonroot && useradd -u 65532 -g 65532 -M -s /usr/sbin/nologin nonroot
 COPY --from=build /out/librechair /usr/local/bin/librechair
 COPY --from=build --chown=nonroot:nonroot /out/data /data
+USER nonroot:nonroot
 ENV APP_ENV=production \
     HTTP_ADDR=:8080 \
     STORAGE_DIR=/data/storage

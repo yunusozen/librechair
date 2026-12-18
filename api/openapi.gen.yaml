@@ -4958,6 +4958,7 @@ components:
           enum:
             - pass
             - fail
+            - warn
             - unsure
         detail:
           type: string
@@ -4973,6 +4974,7 @@ components:
         - status
         - failCount
         - unsureCount
+        - warnCount
         - inputTokens
         - outputTokens
       properties:
@@ -4997,6 +4999,8 @@ components:
         failCount:
           type: integer
         unsureCount:
+          type: integer
+        warnCount:
           type: integer
         error:
           type: string

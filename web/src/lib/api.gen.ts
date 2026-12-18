@@ -2757,7 +2757,7 @@ export interface components {
             /** @description The rule that was checked */
             name: string;
             /** @enum {string} */
-            status: "pass" | "fail" | "unsure";
+            status: "pass" | "fail" | "warn" | "unsure";
             detail: string;
             detailTr: string;
         };
@@ -2772,6 +2772,7 @@ export interface components {
             verdict?: "pass" | "fail" | "unsure" | null;
             failCount: number;
             unsureCount: number;
+            warnCount: number;
             error?: string | null;
             inputTokens: number;
             outputTokens: number;

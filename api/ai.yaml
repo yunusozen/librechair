@@ -337,13 +337,13 @@ components:
       required: [name, status, detail, detailTr]
       properties:
         name: { type: string, description: The rule that was checked }
-        status: { type: string, enum: [pass, fail, unsure] }
+        status: { type: string, enum: [pass, fail, warn, unsure] }
         detail: { type: string }
         detailTr: { type: string }
 
     FormatOverviewItem:
       type: object
-      required: [submissionId, number, title, presented, status, failCount, unsureCount, inputTokens, outputTokens]
+      required: [submissionId, number, title, presented, status, failCount, unsureCount, warnCount, inputTokens, outputTokens]
       properties:
         submissionId: { type: string, format: uuid }
         number: { type: integer }
@@ -353,6 +353,7 @@ components:
         verdict: { type: string, enum: [pass, fail, unsure], nullable: true }
         failCount: { type: integer }
         unsureCount: { type: integer }
+        warnCount: { type: integer }
         error: { type: string, nullable: true }
         inputTokens: { type: integer }
         outputTokens: { type: integer }

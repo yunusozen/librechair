@@ -70,6 +70,7 @@ const (
 	FormatItemStatusFail   FormatItemStatus = "fail"
 	FormatItemStatusPass   FormatItemStatus = "pass"
 	FormatItemStatusUnsure FormatItemStatus = "unsure"
+	FormatItemStatusWarn   FormatItemStatus = "warn"
 )
 
 // Valid indicates whether the value is a known member of the FormatItemStatus enum.
@@ -80,6 +81,8 @@ func (e FormatItemStatus) Valid() bool {
 	case FormatItemStatusPass:
 		return true
 	case FormatItemStatusUnsure:
+		return true
+	case FormatItemStatusWarn:
 		return true
 	default:
 		return false
@@ -263,6 +266,7 @@ type FormatOverviewItem struct {
 	Title        string                     `json:"title"`
 	UnsureCount  int                        `json:"unsureCount"`
 	Verdict      *FormatOverviewItemVerdict `json:"verdict"`
+	WarnCount    int                        `json:"warnCount"`
 }
 
 // FormatOverviewItemVerdict defines model for FormatOverviewItem.Verdict.

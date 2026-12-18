@@ -9,6 +9,6 @@ Source: https://forisconf.org (Call for Papers) and the README of the ForisConf 
 6. Authors: at most six author blocks, in citation order. Each block has an email address or an ORCID.
 7. Figures and tables: figure captions are below the figure and table titles are above the table. Figures are labelled "Fig. 1". Figures are vector graphics or images of at least 300 dpi (not blurry or pixelated).
 8. References: IEEE numbered style [1], in order of first citation.
-9. Generative AI: the paper contains the section "Declaration of Generative AI Use". It says "None." if no such tools were used. AI tools are not listed as authors.
+9. Generative AI (recommended, NOT mandatory): the paper should contain a section titled "Declaration of Generative AI Use" that says which generative AI tools were used and for what, or "None." if none were used. If the section is missing, report a warning (status "warn"), never a failure. AI tools must not be listed as authors (this part is mandatory).
 10. Clean up: all guidance text of the template is removed, including the red paragraph at the end (for example "Paper Title in Title Case", "Given Name Surname", "email address or ORCID", "Identify the funding agency here", "Delete this guidance text").
 11. PDF: all fonts are embedded. No page numbers, headers or footers. The ForisConf conference line stays at the bottom of page 1 (ForisConf December 2026, International Conference on Free and Open Research in Interdisciplinary Studies, Online, 15-16 December 2026).
