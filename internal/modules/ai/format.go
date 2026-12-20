@@ -52,6 +52,7 @@ type FormatInput struct {
 	PageSize       string
 	Layout         *layoutFacts // measured with poppler; nil when unavailable
 	TemplateLayout *layoutFacts
+	Images         string // embedded raster image resolution summary from poppler; empty when unavailable
 }
 
 // formatItem is one checked rule.
@@ -304,6 +305,7 @@ func (s *Service) formatInput(ctx context.Context, subID, fileID uuid.UUID) (For
 		in.Pages, in.PageSize = pdfinfoFacts(ctx, pdf)
 	}
 	in.Layout = measurePDF(ctx, pdf)
+	in.Images = imageFacts(ctx, pdf)
 	if len(rules.TemplatePdf) > 0 {
 		in.TemplateLayout = measurePDF(ctx, rules.TemplatePdf)
 	}
