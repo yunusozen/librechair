@@ -9,6 +9,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
 	"strings"
 	"time"
 
@@ -296,6 +299,10 @@ func (s *Service) formatInput(ctx context.Context, subID, fileID uuid.UUID) (For
 	}
 	in := FormatInput{PDF: pdf, Template: rules.TemplatePdf, Rules: rules.Rules, ConferenceName: conf.Name, Title: sub.Title}
 	in.Pages, in.PageSize = pdfFacts(pdf)
+	if in.Pages == 0 {
+		// pdfcpu cannot read every PDF; poppler is more tolerant.
+		in.Pages, in.PageSize = pdfinfoFacts(ctx, pdf)
+	}
 	in.Layout = measurePDF(ctx, pdf)
 	if len(rules.TemplatePdf) > 0 {
 		in.TemplateLayout = measurePDF(ctx, rules.TemplatePdf)
@@ -324,6 +331,44 @@ func pdfFacts(pdf []byte) (int, string) {
 		}
 	}
 	return n, size
+}
+
+// pdfinfoFacts is the poppler fallback for pdfFacts; zero values when pdfinfo is missing or fails.
+func pdfinfoFacts(ctx context.Context, pdf []byte) (int, string) {
+	if _, err := exec.LookPath("pdfinfo"); err != nil {
+		return 0, ""
+	}
+	f, err := os.CreateTemp("", "lc-pdfinfo-*.pdf")
+	if err != nil {
+		return 0, ""
+	}
+	defer os.Remove(f.Name())
+	_, werr := f.Write(pdf)
+	f.Close()
+	if werr != nil {
+		return 0, ""
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "pdfinfo", f.Name()).Output()
+	if err != nil {
+		return 0, ""
+	}
+	pages, size := 0, ""
+	for _, line := range strings.Split(string(out), "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		v = strings.TrimSpace(v)
+		switch strings.TrimSpace(k) {
+		case "Pages":
+			pages, _ = strconv.Atoi(v)
+		case "Page size":
+			size = v // e.g. "595.276 x 841.89 pts (A4)"
+		}
+	}
+	return pages, size
 }
 
 func near(a, b float64) bool { return a-b < 3 && b-a < 3 }
