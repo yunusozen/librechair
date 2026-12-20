@@ -607,11 +607,16 @@ func (s *Service) CheckAllFormats(ctx context.Context, slug string) (int, error)
 			rows[r.SubmissionID] = r
 		}
 	}
+	// Once papers are marked as presented, only those are published and certified: skip the rest.
+	presentedMode := false
+	for _, sub := range subs {
+		presentedMode = presentedMode || sub.Presented
+	}
 	n := 0
 	err = pdb.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		for _, sub := range subs {
 			f, ok := currentCameraReady(sub)
-			if !ok || sub.Status == subWithdrawn {
+			if !ok || sub.Status == subWithdrawn || (presentedMode && !sub.Presented) {
 				continue
 			}
 			row, has := rows[sub.ID]

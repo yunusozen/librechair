@@ -64,6 +64,7 @@ export function FormatCheckPage() {
   const [text, setText] = useState("");
   const [dirty, setDirty] = useState(false);
   const [viewing, setViewing] = useState<FormatOverviewItem | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     if (rulesQ.data && !dirty) setText(rulesQ.data.rules);
@@ -74,7 +75,10 @@ export function FormatCheckPage() {
   if (overviewQ.isError) return <QueryError error={overviewQ.error} />;
   const rules = rulesQ.data;
   const o = overviewQ.data;
-  const items = [...o.items].sort((a, b) => a.number - b.number);
+  // Once the chairs mark papers as presented, only those go into the proceedings: hide the rest by default.
+  const presentedMode = o.items.some((i) => i.presented);
+  const hiddenCount = presentedMode ? o.items.filter((i) => !i.presented).length : 0;
+  const items = o.items.filter((i) => showAll || !presentedMode || i.presented).sort((a, b) => a.number - b.number);
   const canRun = o.available && o.enabled && o.hasRules;
   const counts = { pass: 0, fail: 0, unsure: 0, none: 0 };
   for (const i of items) {
@@ -159,7 +163,15 @@ export function FormatCheckPage() {
       </dl>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">New camera-ready uploads are checked automatically once rules are saved. This queues the ones with no result or a failed one.</p>
+        <div className="space-y-1">
+          <p className="text-sm text-muted">New camera-ready uploads are checked automatically once rules are saved. This queues the ones with no result or a failed one{presentedMode ? " (presented papers only)" : ""}.</p>
+          {hiddenCount > 0 && (
+            <label className="inline-flex cursor-pointer items-center gap-2 text-sm text-muted">
+              <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+              Also show {hiddenCount} paper{hiddenCount === 1 ? "" : "s"} not marked as presented
+            </label>
+          )}
+        </div>
         <Button
           loading={checkAll.isPending}
           disabled={!canRun}
