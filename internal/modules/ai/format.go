@@ -305,7 +305,7 @@ func (s *Service) formatInput(ctx context.Context, subID, fileID uuid.UUID) (For
 		in.Pages, in.PageSize = pdfinfoFacts(ctx, pdf)
 	}
 	in.Layout = measurePDF(ctx, pdf)
-	in.Images = imageFacts(ctx, pdf)
+	in.Images = imageFacts(ctx, pdf) + abstractFacts(ctx, pdf)
 	if len(rules.TemplatePdf) > 0 {
 		in.TemplateLayout = measurePDF(ctx, rules.TemplatePdf)
 	}
