@@ -33,7 +33,7 @@ export function ConferenceListPage() {
 /** Compact list of open calls, used on the home page. */
 export function OpenCallsSection({ title = "Open calls for papers" }: { title?: string }) {
   const q = useQuery(publicConferencesQuery);
-  const list = q.data ? sortForCfp(q.data).slice(0, 6) : [];
+  const list = q.data ? sortForCfp(q.data.filter((c) => c.isSubmissionOpen)).slice(0, 6) : [];
   return (
     <section className="space-y-4">
       <h2 className="text-2xl font-semibold">{title}</h2>
