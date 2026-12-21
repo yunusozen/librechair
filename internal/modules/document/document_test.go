@@ -53,6 +53,7 @@ type world struct {
 	store   storage.Storage
 	conf    confinfo.Conference
 	subs    []subinfo.Submission
+	members []confinfo.Member
 	users   map[uuid.UUID]identity.PublicUser
 	chairID uuid.UUID
 	chair   context.Context
@@ -144,7 +145,7 @@ func (d confDir) ByID(_ context.Context, id uuid.UUID) (confinfo.Conference, err
 }
 func (d confDir) ChairEmails(context.Context, uuid.UUID) ([]string, error) { return nil, nil }
 func (d confDir) CommitteeMembers(context.Context, uuid.UUID) ([]confinfo.Member, error) {
-	return nil, nil
+	return d.w.members, nil
 }
 
 type resolver struct{ w *world }
@@ -201,11 +202,11 @@ func TestTemplates(t *testing.T) {
 	w := newWorld(t)
 	ctx := w.chair
 	list, err := w.svc.ListTemplates(ctx, w.conf.Slug)
-	if err != nil || len(list) != 2 || !list[0].IsDefault || list[0].Landscape || !list[1].Landscape || len(list[0].Placeholders) < 15 {
+	if err != nil || len(list) != 3 || !list[0].IsDefault || list[0].Landscape || !list[1].Landscape || len(list[0].Placeholders) < 15 {
 		t.Fatalf("%+v %v", list, err)
 	}
 	// both defaults render with sample data
-	for _, k := range []DocKind{AcceptanceLetter, Certificate} {
+	for _, k := range []DocKind{AcceptanceLetter, Certificate, CommitteeCertificate} {
 		b := builtins[k]
 		if err := w.svc.validateHTML(k, DocTemplateInput{Html: b.HTML, Css: b.CSS, Landscape: b.Landscape}); err != nil {
 			t.Fatalf("%s default: %v", k, err)
@@ -319,9 +320,9 @@ func TestIssueLettersAndPublic(t *testing.T) {
 	}
 	var current, old DocIssued
 	for _, d := range docs {
-		if d.SubmissionId == acc.ID && d.Revoked {
+		if d.SubmissionId != nil && *d.SubmissionId == acc.ID && d.Revoked {
 			old = d
-		} else if d.SubmissionId == acc.ID {
+		} else if d.SubmissionId != nil && *d.SubmissionId == acc.ID {
 			current = d
 		}
 	}
@@ -512,5 +513,82 @@ func TestFormatting(t *testing.T) {
 		if got != want {
 			t.Fatalf("%q != %q", got, want)
 		}
+	}
+}
+
+func TestIssueCommitteeCertificates(t *testing.T) {
+	w := newWorld(t)
+	ctx := w.chair
+	chair := w.user("pcchair@example.org", "Pat", "Chair")
+	ann := w.user("ann@example.org", "Ann", "Reviewer")
+	nomail := w.user("", "Nils", "Nomail")
+	w.members = []confinfo.Member{
+		{UserID: chair.ID, FirstName: "Pat", LastName: "Chair", Email: chair.Email, IsChair: true, IsPC: true},
+		{UserID: ann.ID, FirstName: "Ann", LastName: "Reviewer", Email: ann.Email, IsPC: true},
+		{UserID: nomail.ID, FirstName: "Nils", LastName: "Nomail", IsPC: true},
+	}
+
+	res, err := w.svc.IssueCommitteeCertificates(ctx, w.conf.Slug, DocCommitteeIssueInput{UserIds: []uuid.UUID{}, SendEmail: true})
+	if err != nil || res.Issued != 3 || res.Emailed != 2 || len(res.Skipped) != 0 {
+		t.Fatalf("%+v %v", res, err)
+	}
+	pages := strings.Join(w.render.pages, "\n")
+	if !strings.Contains(pages, "Program Committee Chair") || !strings.Contains(pages, "Program Committee Member") ||
+		!strings.Contains(pages, "Pat Chair") || !strings.Contains(pages, "size: A4 landscape") {
+		t.Fatal("committee certificate page")
+	}
+	if w.count(`SELECT count(*) FROM outgoing_emails WHERE template_key = 'committee_certificate' AND to_addresses = '{ann@example.org}'
+		AND cardinality(attachment_document_ids) = 1`) != 1 {
+		t.Fatal("committee certificate email")
+	}
+
+	// re-issue one member revokes only that member's previous certificate; unknown ids are skipped
+	stranger := uuid.New()
+	res, err = w.svc.IssueCommitteeCertificates(ctx, w.conf.Slug, DocCommitteeIssueInput{UserIds: []uuid.UUID{ann.ID, ann.ID, stranger}})
+	if err != nil || res.Issued != 1 || res.Emailed != 0 || len(res.Skipped) != 1 || res.Skipped[0].UserId != stranger {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if w.count(`SELECT count(*) FROM issued_documents WHERE kind = 'committee_certificate' AND revoked_at IS NULL`) != 3 ||
+		w.count(`SELECT count(*) FROM issued_documents WHERE kind = 'committee_certificate' AND revoked_at IS NOT NULL`) != 1 {
+		t.Fatal("re-issue revocation")
+	}
+
+	docs, err := w.svc.ListIssued(ctx, w.conf.Slug, nil)
+	if err != nil || len(docs) != 4 || docs[0].SubmissionId != nil || docs[0].UserId == nil || docs[0].Role == nil {
+		t.Fatalf("%+v %v", docs, err)
+	}
+	// verification and download work without a paper
+	var current DocIssued
+	for _, d := range docs {
+		if !d.Revoked && d.RecipientName == "Ann Reviewer" {
+			current = d
+		}
+	}
+	token := strings.TrimPrefix(current.VerifyUrl, "http://site/verify/")
+	v, err := w.svc.Verify(context.Background(), token)
+	if err != nil || !v.Valid || v.Role == nil || *v.Role != "Program Committee Member" || v.RecipientName != "Ann Reviewer" {
+		t.Fatalf("%+v %v", v, err)
+	}
+	rc, name, err := w.svc.Download(context.Background(), token)
+	if err != nil || name != "ICAI-2027-committee-certificate-Ann-Reviewer.pdf" {
+		t.Fatalf("%q %v", name, err)
+	}
+	rc.Close()
+
+	// resend; members without email cannot be resent
+	if err := w.svc.Resend(ctx, current.Id); err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range docs {
+		if d.RecipientName == "Nils Nomail" {
+			isStatus(t, w.svc.Resend(ctx, d.Id), 422)
+		}
+	}
+
+	// non-chairs cannot issue
+	member := w.user("m@example.org", "M", "Member")
+	_, err = w.svc.IssueCommitteeCertificates(auth.WithUser(context.Background(), &auth.User{ID: member.ID}), w.conf.Slug, DocCommitteeIssueInput{})
+	if err == nil {
+		t.Fatal("non-chair issued committee certificates")
 	}
 }

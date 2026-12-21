@@ -34,8 +34,9 @@ type builtin struct {
 }
 
 var builtins = map[DocKind]builtin{
-	AcceptanceLetter: {HTML: mustDefault("acceptance_letter.html"), CSS: mustDefault("acceptance_letter.css"), Landscape: false},
-	Certificate:      {HTML: mustDefault("certificate.html"), CSS: mustDefault("certificate.css"), Landscape: true},
+	AcceptanceLetter:     {HTML: mustDefault("acceptance_letter.html"), CSS: mustDefault("acceptance_letter.css"), Landscape: false},
+	Certificate:          {HTML: mustDefault("certificate.html"), CSS: mustDefault("certificate.css"), Landscape: true},
+	CommitteeCertificate: {HTML: mustDefault("committee_certificate.html"), CSS: mustDefault("committee_certificate.css"), Landscape: true},
 }
 
 // Data is what document templates see (Go html/template). Every field is listed in placeholders.
@@ -43,6 +44,7 @@ type Data struct {
 	RecipientName string
 	Authors       string
 	IsPresenter   bool
+	Role          string
 	Paper         PaperData
 	Conference    ConferenceData
 	IssueDate     string
@@ -67,7 +69,8 @@ var placeholders = []DocPlaceholder{
 	{Name: "{{.RecipientName}}", Description: "Recipient: the certificate holder, or all authors (comma separated) on an acceptance letter"},
 	{Name: "{{.Authors}}", Description: "All authors of the paper, comma separated"},
 	{Name: "{{.IsPresenter}}", Description: "true when the recipient is a presenting author (certificates), e.g. {{if .IsPresenter}}presented{{else}}co-authored{{end}}"},
-	{Name: "{{.Paper.Title}}", Description: "Paper title"},
+	{Name: "{{.Role}}", Description: "Committee certificates: the member's role, Program Committee Chair or Program Committee Member (empty on other documents)"},
+	{Name: "{{.Paper.Title}}", Description: "Paper title (empty on committee certificates)"},
 	{Name: "{{.Paper.Number}}", Description: "Paper number"},
 	{Name: "{{.Conference.Name}}", Description: "Conference name"},
 	{Name: "{{.Conference.Acronym}}", Description: "Conference acronym"},
@@ -209,8 +212,11 @@ func (s *Service) sampleData(kind DocKind) Data {
 			Dates: "10–12 April 2027", Location: "Istanbul, Türkiye"},
 		IssueDate: issueDate(s.now(), "UTC"), VerifyURL: verify, QRCode: qr,
 	}
-	if kind == Certificate {
+	switch kind {
+	case Certificate:
 		d.RecipientName, d.IsPresenter = "Ada Lovelace", true
+	case CommitteeCertificate:
+		d.RecipientName, d.Role, d.Paper = "Grace Hopper", roleMember, PaperData{}
 	}
 	return d
 }

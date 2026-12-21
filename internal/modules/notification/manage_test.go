@@ -46,7 +46,7 @@ func TestCatalogDefaults(t *testing.T) {
 			t.Fatalf("%s: incomplete", ti.Key)
 		}
 	}
-	if len(catalog) != 14 {
+	if len(catalog) != 15 {
 		t.Fatalf("catalog has %d templates", len(catalog))
 	}
 }

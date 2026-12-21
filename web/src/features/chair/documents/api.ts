@@ -11,6 +11,7 @@ export type DocAsset = "background" | "signature";
 export const KIND_LABELS: Record<DocKind, string> = {
   acceptance_letter: "Acceptance letter",
   certificate: "Certificate",
+  committee_certificate: "Committee certificate",
 };
 
 /** Query keys (all under ["conference", slug, "documents"]). */

@@ -1,0 +1,30 @@
+<div class="certificate">
+  <div class="frame">
+    <div class="inner">
+      <div class="conf-acronym">{{.Conference.Acronym}}</div>
+      <h1>Certificate of Appreciation</h1>
+      <p class="lead">This is to certify that</p>
+      <div class="name">{{.RecipientName}}</div>
+      <p class="lead">has served as</p>
+      <div class="role">{{.Role}}</div>
+      <p class="event">of <strong>{{.Conference.Name}} ({{.Conference.Acronym}})</strong>{{if .Conference.Dates}}, <span class="nowrap">{{.Conference.Dates}}</span>{{end}}{{if .Conference.Location}}, {{.Conference.Location}}{{end}}.</p>
+      <p class="thanks">The organisers thank them for their time and expertise in reviewing papers and shaping the programme.</p>
+
+      <div class="footer-row">
+        <div class="cell">
+          <div class="line-value">{{.IssueDate}}</div>
+          <div class="line-label">Date of issue</div>
+        </div>
+        <div class="cell signer">
+          {{if .SignatureURL}}<img class="signature" src="{{.SignatureURL}}" alt="">{{end}}
+          <div class="line-value">{{if .SignerName}}{{.SignerName}}{{else}}The Program Committee Chairs{{end}}</div>
+          <div class="line-label">{{if .SignerTitle}}{{.SignerTitle}}{{else}}{{.Conference.Acronym}} Program Committee{{end}}</div>
+        </div>
+        <div class="verify">
+          <img class="qr" src="{{.QRCode}}" alt="">
+          <div class="url">Verify at {{.VerifyURL}}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

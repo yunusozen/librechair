@@ -200,7 +200,7 @@ type Invitation struct {
 type IssuedDocument struct {
 	ID             uuid.UUID
 	ConferenceID   uuid.UUID
-	SubmissionID   uuid.UUID
+	SubmissionID   uuid.NullUUID
 	AuthorID       uuid.NullUUID
 	Kind           string
 	RecipientName  string
@@ -212,6 +212,8 @@ type IssuedDocument struct {
 	DownloadCount  int32
 	RevokedAt      *time.Time
 	EventKey       string
+	UserID         uuid.NullUUID
+	MemberRole     string
 }
 
 type MemberTopic struct {

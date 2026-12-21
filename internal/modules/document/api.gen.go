@@ -16,8 +16,9 @@ import (
 
 // Defines values for DocKind.
 const (
-	AcceptanceLetter DocKind = "acceptance_letter"
-	Certificate      DocKind = "certificate"
+	AcceptanceLetter     DocKind = "acceptance_letter"
+	Certificate          DocKind = "certificate"
+	CommitteeCertificate DocKind = "committee_certificate"
 )
 
 // Valid indicates whether the value is a known member of the DocKind enum.
@@ -26,6 +27,8 @@ func (e DocKind) Valid() bool {
 	case AcceptanceLetter:
 		return true
 	case Certificate:
+		return true
+	case CommitteeCertificate:
 		return true
 	default:
 		return false
@@ -48,6 +51,23 @@ func (e Asset) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// DocCommitteeIssueInput defines model for DocCommitteeIssueInput.
+type DocCommitteeIssueInput struct {
+	SendEmail bool                 `json:"sendEmail"`
+	UserIds   []openapi_types.UUID `json:"userIds"`
+}
+
+// DocCommitteeIssueResult defines model for DocCommitteeIssueResult.
+type DocCommitteeIssueResult struct {
+	Emailed int `json:"emailed"`
+	Issued  int `json:"issued"`
+	Skipped []struct {
+		Name   string             `json:"name"`
+		Reason string             `json:"reason"`
+		UserId openapi_types.UUID `json:"userId"`
+	} `json:"skipped"`
 }
 
 // DocIssueInput defines model for DocIssueInput.
@@ -74,15 +94,27 @@ type DocIssued struct {
 	Id            openapi_types.UUID `json:"id"`
 	IssuedAt      time.Time          `json:"issuedAt"`
 	Kind          DocKind            `json:"kind"`
-	Number        int                `json:"number"`
+
+	// Number Paper number (0 for committee certificates)
+	Number int `json:"number"`
 
 	// PublicUrl Absolute URL of the PDF (/api/public/documents/TOKEN/pdf)
-	PublicUrl      string             `json:"publicUrl"`
-	RecipientEmail string             `json:"recipientEmail"`
-	RecipientName  string             `json:"recipientName"`
-	Revoked        bool               `json:"revoked"`
-	SubmissionId   openapi_types.UUID `json:"submissionId"`
-	Title          string             `json:"title"`
+	PublicUrl      string `json:"publicUrl"`
+	RecipientEmail string `json:"recipientEmail"`
+	RecipientName  string `json:"recipientName"`
+	Revoked        bool   `json:"revoked"`
+
+	// Role The role on a committee certificate
+	Role *string `json:"role"`
+
+	// SubmissionId Null for committee certificates
+	SubmissionId *openapi_types.UUID `json:"submissionId"`
+
+	// Title Paper title (empty for committee certificates)
+	Title string `json:"title"`
+
+	// UserId The committee member (committee certificates only)
+	UserId *openapi_types.UUID `json:"userId"`
 
 	// VerifyUrl Absolute URL of the verification page (SITE_URL/verify/TOKEN)
 	VerifyUrl string `json:"verifyUrl"`
@@ -135,13 +167,20 @@ type DocVerification struct {
 	ConferenceName     string    `json:"conferenceName"`
 	IssuedAt           time.Time `json:"issuedAt"`
 	Kind               DocKind   `json:"kind"`
-	PaperNumber        int       `json:"paperNumber"`
-	PaperTitle         string    `json:"paperTitle"`
+
+	// PaperNumber 0 for committee certificates
+	PaperNumber int `json:"paperNumber"`
+
+	// PaperTitle Empty for committee certificates
+	PaperTitle string `json:"paperTitle"`
 
 	// PdfUrl Null when revoked
 	PdfUrl        *string `json:"pdfUrl"`
 	RecipientName string  `json:"recipientName"`
 	Revoked       bool    `json:"revoked"`
+
+	// Role The role on a committee certificate
+	Role *string `json:"role"`
 
 	// Valid Exists and not revoked
 	Valid bool `json:"valid"`
@@ -199,9 +238,12 @@ type IssueAcceptanceLettersJSONRequestBody = DocIssueInput
 // IssueCertificatesJSONRequestBody defines body for IssueCertificates for application/json ContentType.
 type IssueCertificatesJSONRequestBody = DocIssueInput
 
+// IssueCommitteeCertificatesJSONRequestBody defines body for IssueCommitteeCertificates for application/json ContentType.
+type IssueCommitteeCertificatesJSONRequestBody = DocCommitteeIssueInput
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
-	// ListDocumentTemplates Both templates (acceptance_letter, certificate); defaults are returned when the chair has not saved one.
+	// ListDocumentTemplates All templates (acceptance_letter, certificate, committee_certificate); defaults are returned when the chair has not saved one.
 	// (GET /api/conferences/{slug}/document-templates)
 	ListDocumentTemplates(w http.ResponseWriter, r *http.Request, slug Slug)
 	// ResetDocumentTemplate Back to the built-in default (uploaded images are kept).
@@ -236,6 +278,11 @@ type ServerInterface interface {
 	// Re-issuing revokes the previous certificate of the same author. sendEmail emails each recipient.
 	// (POST /api/conferences/{slug}/documents/certificates)
 	IssueCertificates(w http.ResponseWriter, r *http.Request, slug Slug)
+	// IssueCommitteeCertificates (Re)issue certificates for program committee members (everyone on the committee when userIds is empty).
+	// The role printed on the certificate follows the membership: Program Committee Chair or Program Committee
+	// Member. Re-issuing revokes the member's previous committee certificate. sendEmail emails each member.
+	// (POST /api/conferences/{slug}/documents/committee-certificates)
+	IssueCommitteeCertificates(w http.ResponseWriter, r *http.Request, slug Slug)
 	// ResendDocument Email the document again (chairs). 409 if revoked.
 	// (POST /api/documents/{documentId}/resend)
 	ResendDocument(w http.ResponseWriter, r *http.Request, documentId DocumentId)
@@ -256,7 +303,7 @@ type ServerInterface interface {
 // Unimplemented server implementation that returns http.StatusNotImplemented for each endpoint.
 type Unimplemented struct{}
 
-// ListDocumentTemplates Both templates (acceptance_letter, certificate); defaults are returned when the chair has not saved one.
+// ListDocumentTemplates All templates (acceptance_letter, certificate, committee_certificate); defaults are returned when the chair has not saved one.
 // (GET /api/conferences/{slug}/document-templates)
 func (_ Unimplemented) ListDocumentTemplates(w http.ResponseWriter, r *http.Request, slug Slug) {
 	w.WriteHeader(http.StatusNotImplemented)
@@ -317,6 +364,14 @@ func (_ Unimplemented) IssueAcceptanceLetters(w http.ResponseWriter, r *http.Req
 // Re-issuing revokes the previous certificate of the same author. sendEmail emails each recipient.
 // (POST /api/conferences/{slug}/documents/certificates)
 func (_ Unimplemented) IssueCertificates(w http.ResponseWriter, r *http.Request, slug Slug) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// IssueCommitteeCertificates (Re)issue certificates for program committee members (everyone on the committee when userIds is empty).
+// The role printed on the certificate follows the membership: Program Committee Chair or Program Committee
+// Member. Re-issuing revokes the member's previous committee certificate. sendEmail emails each member.
+// (POST /api/conferences/{slug}/documents/committee-certificates)
+func (_ Unimplemented) IssueCommitteeCertificates(w http.ResponseWriter, r *http.Request, slug Slug) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -716,6 +771,32 @@ func (siw *ServerInterfaceWrapper) IssueCertificates(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// IssueCommitteeCertificates operation middleware
+func (siw *ServerInterfaceWrapper) IssueCommitteeCertificates(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "slug" -------------
+	var slug Slug
+
+	err = runtime.BindStyledParameterWithOptions("simple", "slug", chi.URLParam(r, "slug"), &slug, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "slug", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.IssueCommitteeCertificates(w, r, slug)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ResendDocument operation middleware
 func (siw *ServerInterfaceWrapper) ResendDocument(w http.ResponseWriter, r *http.Request) {
 
@@ -989,6 +1070,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/conferences/{slug}/documents/certificates", wrapper.IssueCertificates)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/conferences/{slug}/documents/committee-certificates", wrapper.IssueCommitteeCertificates)
 	})
 	r.Group(func(r chi.Router) {
 		r.Post(options.BaseURL+"/api/documents/{documentId}/revoke", wrapper.RevokeDocument)

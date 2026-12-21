@@ -106,6 +106,10 @@ var catalog = []templateInfo{
 		Recipients: "The certificate's recipient",
 		Placeholders: []placeholder{{"Name", "Recipient's full name", "Ada Lovelace"}, phConferenceName, phAcronym, phNumber, phTitle,
 			phDocumentURL, phVerifyURL}},
+	{Key: "committee_certificate", Name: "Committee certificate", Description: "Delivers a program committee certificate (PDF attached).",
+		Recipients: "The committee member",
+		Placeholders: []placeholder{{"Name", "Member's full name", "Grace Hopper"},
+			{"Role", "The member's role on the certificate", "Program Committee Member"}, phConferenceName, phAcronym, phDocumentURL, phVerifyURL}},
 }
 
 func templateByKey(key string) (templateInfo, bool) {

@@ -39,15 +39,15 @@ func (q *Queries) CountDownload(ctx context.Context, id uuid.UUID) error {
 }
 
 const createDocument = `-- name: CreateDocument :one
-INSERT INTO issued_documents (id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, event_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-RETURNING id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key
+INSERT INTO issued_documents (id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, event_key, user_id, member_role)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+RETURNING id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key, user_id, member_role
 `
 
 type CreateDocumentParams struct {
 	ID             uuid.UUID
 	ConferenceID   uuid.UUID
-	SubmissionID   uuid.UUID
+	SubmissionID   uuid.NullUUID
 	AuthorID       uuid.NullUUID
 	Kind           string
 	RecipientName  string
@@ -55,6 +55,8 @@ type CreateDocumentParams struct {
 	PublicToken    uuid.UUID
 	StorageKey     string
 	EventKey       string
+	UserID         uuid.NullUUID
+	MemberRole     string
 }
 
 func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) (IssuedDocument, error) {
@@ -69,6 +71,8 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 		arg.PublicToken,
 		arg.StorageKey,
 		arg.EventKey,
+		arg.UserID,
+		arg.MemberRole,
 	)
 	var i IssuedDocument
 	err := row.Scan(
@@ -86,6 +90,8 @@ func (q *Queries) CreateDocument(ctx context.Context, arg CreateDocumentParams) 
 		&i.DownloadCount,
 		&i.RevokedAt,
 		&i.EventKey,
+		&i.UserID,
+		&i.MemberRole,
 	)
 	return i, err
 }
@@ -118,7 +124,7 @@ func (q *Queries) EventDocumentExists(ctx context.Context, eventKey string) (boo
 }
 
 const getDocument = `-- name: GetDocument :one
-SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE id = $1
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key, user_id, member_role FROM issued_documents WHERE id = $1
 `
 
 func (q *Queries) GetDocument(ctx context.Context, id uuid.UUID) (IssuedDocument, error) {
@@ -139,12 +145,14 @@ func (q *Queries) GetDocument(ctx context.Context, id uuid.UUID) (IssuedDocument
 		&i.DownloadCount,
 		&i.RevokedAt,
 		&i.EventKey,
+		&i.UserID,
+		&i.MemberRole,
 	)
 	return i, err
 }
 
 const getDocumentByToken = `-- name: GetDocumentByToken :one
-SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE public_token = $1
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key, user_id, member_role FROM issued_documents WHERE public_token = $1
 `
 
 func (q *Queries) GetDocumentByToken(ctx context.Context, publicToken uuid.UUID) (IssuedDocument, error) {
@@ -165,12 +173,14 @@ func (q *Queries) GetDocumentByToken(ctx context.Context, publicToken uuid.UUID)
 		&i.DownloadCount,
 		&i.RevokedAt,
 		&i.EventKey,
+		&i.UserID,
+		&i.MemberRole,
 	)
 	return i, err
 }
 
 const getDocumentsByIDs = `-- name: GetDocumentsByIDs :many
-SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE id = ANY($1::uuid[])
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key, user_id, member_role FROM issued_documents WHERE id = ANY($1::uuid[])
 `
 
 func (q *Queries) GetDocumentsByIDs(ctx context.Context, ids []uuid.UUID) ([]IssuedDocument, error) {
@@ -197,6 +207,8 @@ func (q *Queries) GetDocumentsByIDs(ctx context.Context, ids []uuid.UUID) ([]Iss
 			&i.DownloadCount,
 			&i.RevokedAt,
 			&i.EventKey,
+			&i.UserID,
+			&i.MemberRole,
 		); err != nil {
 			return nil, err
 		}
@@ -236,7 +248,7 @@ func (q *Queries) GetTemplate(ctx context.Context, arg GetTemplateParams) (Docum
 }
 
 const listConferenceDocuments = `-- name: ListConferenceDocuments :many
-SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key, user_id, member_role FROM issued_documents
 WHERE conference_id = $1 AND ($2::text IS NULL OR kind = $2::text)
 ORDER BY issued_at DESC, id DESC
 `
@@ -270,6 +282,8 @@ func (q *Queries) ListConferenceDocuments(ctx context.Context, arg ListConferenc
 			&i.DownloadCount,
 			&i.RevokedAt,
 			&i.EventKey,
+			&i.UserID,
+			&i.MemberRole,
 		); err != nil {
 			return nil, err
 		}
@@ -282,10 +296,10 @@ func (q *Queries) ListConferenceDocuments(ctx context.Context, arg ListConferenc
 }
 
 const listSubmissionDocuments = `-- name: ListSubmissionDocuments :many
-SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key FROM issued_documents WHERE submission_id = $1 AND revoked_at IS NULL ORDER BY issued_at DESC
+SELECT id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, issued_at, emailed_at, download_count, revoked_at, event_key, user_id, member_role FROM issued_documents WHERE submission_id = $1 AND revoked_at IS NULL ORDER BY issued_at DESC
 `
 
-func (q *Queries) ListSubmissionDocuments(ctx context.Context, submissionID uuid.UUID) ([]IssuedDocument, error) {
+func (q *Queries) ListSubmissionDocuments(ctx context.Context, submissionID uuid.NullUUID) ([]IssuedDocument, error) {
 	rows, err := q.db.Query(ctx, listSubmissionDocuments, submissionID)
 	if err != nil {
 		return nil, err
@@ -309,6 +323,8 @@ func (q *Queries) ListSubmissionDocuments(ctx context.Context, submissionID uuid
 			&i.DownloadCount,
 			&i.RevokedAt,
 			&i.EventKey,
+			&i.UserID,
+			&i.MemberRole,
 		); err != nil {
 			return nil, err
 		}
@@ -388,7 +404,7 @@ RETURNING id
 `
 
 type RevokeAuthorCertificatesParams struct {
-	SubmissionID uuid.UUID
+	SubmissionID uuid.NullUUID
 	AuthorID     uuid.NullUUID
 }
 
@@ -428,8 +444,40 @@ RETURNING id
 `
 
 // Revokes the current acceptance letter(s) of a submission (re-issue).
-func (q *Queries) RevokeLetters(ctx context.Context, submissionID uuid.UUID) ([]uuid.UUID, error) {
+func (q *Queries) RevokeLetters(ctx context.Context, submissionID uuid.NullUUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, revokeLetters, submissionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeMemberCertificates = `-- name: RevokeMemberCertificates :many
+UPDATE issued_documents SET revoked_at = now()
+WHERE conference_id = $1 AND user_id = $2 AND kind = 'committee_certificate' AND revoked_at IS NULL
+RETURNING id
+`
+
+type RevokeMemberCertificatesParams struct {
+	ConferenceID uuid.UUID
+	UserID       uuid.NullUUID
+}
+
+// Re-issue: revokes the member's current committee certificate(s) of the conference.
+func (q *Queries) RevokeMemberCertificates(ctx context.Context, arg RevokeMemberCertificatesParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeMemberCertificates, arg.ConferenceID, arg.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -455,7 +503,7 @@ RETURNING id
 `
 
 // Revokes every valid letter and certificate of a submission (rejection notified after acceptance).
-func (q *Queries) RevokeSubmissionDocuments(ctx context.Context, submissionID uuid.UUID) ([]uuid.UUID, error) {
+func (q *Queries) RevokeSubmissionDocuments(ctx context.Context, submissionID uuid.NullUUID) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, revokeSubmissionDocuments, submissionID)
 	if err != nil {
 		return nil, err

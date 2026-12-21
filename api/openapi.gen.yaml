@@ -2182,8 +2182,8 @@ paths:
       operationId: listDocumentTemplates
       tags:
         - templates
-      summary: Both templates (acceptance_letter, certificate); defaults are returned
-        when the chair has not saved one.
+      summary: All templates (acceptance_letter, certificate, committee_certificate);
+        defaults are returned when the chair has not saved one.
       responses:
         "200":
           description: Templates
@@ -2392,6 +2392,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DocIssueResult"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/documents/committee-certificates:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: issueCommitteeCertificates
+      tags:
+        - documents
+      summary: >
+        (Re)issue certificates for program committee members (everyone on the
+        committee when userIds is empty).
+
+        The role printed on the certificate follows the membership: Program
+        Committee Chair or Program Committee
+
+        Member. Re-issuing revokes the member's previous committee certificate.
+        sendEmail emails each member.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DocCommitteeIssueInput"
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocCommitteeIssueResult"
         "503":
           $ref: "#/components/responses/Error"
   /api/documents/{documentId}/revoke:
@@ -5295,6 +5326,7 @@ components:
       enum:
         - acceptance_letter
         - certificate
+        - committee_certificate
     DocPlaceholder:
       type: object
       required:
@@ -5366,6 +5398,46 @@ components:
             format: uuid
         sendEmail:
           type: boolean
+    DocCommitteeIssueInput:
+      type: object
+      required:
+        - userIds
+        - sendEmail
+      properties:
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+        sendEmail:
+          type: boolean
+    DocCommitteeIssueResult:
+      type: object
+      required:
+        - issued
+        - emailed
+        - skipped
+      properties:
+        issued:
+          type: integer
+        emailed:
+          type: integer
+        skipped:
+          type: array
+          items:
+            type: object
+            required:
+              - userId
+              - name
+              - reason
+            properties:
+              userId:
+                type: string
+                format: uuid
+              name:
+                type: string
+              reason:
+                type: string
     DocIssueResult:
       type: object
       required:
@@ -5417,10 +5489,24 @@ components:
         submissionId:
           type: string
           format: uuid
+          nullable: true
+          description: Null for committee certificates
         number:
           type: integer
+          description: Paper number (0 for committee certificates)
         title:
           type: string
+          description: Paper title (empty for committee certificates)
+        userId:
+          type: string
+          format: uuid
+          nullable: true
+          description: The committee member (committee certificates only)
+        role:
+          type: string
+          nullable: true
+          description: The role on a committee certificate
+          e.g. Program Committee Member: null
         recipientName:
           type: string
         recipientEmail:
@@ -5476,8 +5562,14 @@ components:
           nullable: true
         paperTitle:
           type: string
+          description: Empty for committee certificates
         paperNumber:
           type: integer
+          description: 0 for committee certificates
+        role:
+          type: string
+          nullable: true
+          description: The role on a committee certificate
         issuedAt:
           type: string
           format: date-time

@@ -1596,7 +1596,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Both templates (acceptance_letter, certificate); defaults are returned when the chair has not saved one. */
+        /** All templates (acceptance_letter, certificate, committee_certificate); defaults are returned when the chair has not saved one. */
         get: operations["listDocumentTemplates"];
         put?: never;
         post?: never;
@@ -1729,6 +1729,29 @@ export interface paths {
          *     Re-issuing revokes the previous certificate of the same author. sendEmail emails each recipient.
          */
         post: operations["issueCertificates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/documents/committee-certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * (Re)issue certificates for program committee members (everyone on the committee when userIds is empty).
+         *     The role printed on the certificate follows the membership: Program Committee Chair or Program Committee
+         *     Member. Re-issuing revokes the member's previous committee certificate. sendEmail emails each member.
+         */
+        post: operations["issueCommitteeCertificates"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2884,7 +2907,7 @@ export interface components {
             attachmentCount: number;
         };
         /** @enum {string} */
-        DocKind: "acceptance_letter" | "certificate";
+        DocKind: "acceptance_letter" | "certificate" | "committee_certificate";
         DocPlaceholder: {
             name: string;
             description: string;
@@ -2911,6 +2934,20 @@ export interface components {
             submissionIds: string[];
             sendEmail: boolean;
         };
+        DocCommitteeIssueInput: {
+            userIds: string[];
+            sendEmail: boolean;
+        };
+        DocCommitteeIssueResult: {
+            issued: number;
+            emailed: number;
+            skipped: {
+                /** Format: uuid */
+                userId: string;
+                name: string;
+                reason: string;
+            }[];
+        };
         DocIssueResult: {
             issued: number;
             emailed: number;
@@ -2925,10 +2962,22 @@ export interface components {
             /** Format: uuid */
             id: string;
             kind: components["schemas"]["DocKind"];
-            /** Format: uuid */
-            submissionId: string;
+            /**
+             * Format: uuid
+             * @description Null for committee certificates
+             */
+            submissionId: string | null;
+            /** @description Paper number (0 for committee certificates) */
             number: number;
+            /** @description Paper title (empty for committee certificates) */
             title: string;
+            /**
+             * Format: uuid
+             * @description The committee member (committee certificates only)
+             */
+            userId?: string | null;
+            /** @description The role on a committee certificate */
+            role?: string | null;
             recipientName: string;
             recipientEmail: string;
             /** Format: date-time */
@@ -2952,8 +3001,12 @@ export interface components {
             conferenceAcronym: string;
             conferenceDates?: string | null;
             conferenceLocation?: string | null;
+            /** @description Empty for committee certificates */
             paperTitle: string;
+            /** @description 0 for committee certificates */
             paperNumber: number;
+            /** @description The role on a committee certificate */
+            role?: string | null;
             /** Format: date-time */
             issuedAt: string;
             /** @description Null when revoked */
@@ -5607,6 +5660,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocIssueResult"];
+                };
+            };
+            503: components["responses"]["Error"];
+        };
+    };
+    issueCommitteeCertificates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocCommitteeIssueInput"];
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCommitteeIssueResult"];
                 };
             };
             503: components["responses"]["Error"];

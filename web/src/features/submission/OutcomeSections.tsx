@@ -199,6 +199,7 @@ function AuthorReviewCard({ r }: { r: RevAuthorReview }) {
 export const DOC_KIND_LABELS: Record<DocKind, string> = {
   acceptance_letter: "Acceptance letter",
   certificate: "Certificate of presentation",
+  committee_certificate: "Certificate of appreciation",
 };
 
 /** Issued acceptance letters and certificates. Renders nothing while loading, on error or when empty. */

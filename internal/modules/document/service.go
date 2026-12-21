@@ -1,4 +1,4 @@
-// Package document renders acceptance letters and participation certificates to PDF from
+// Package document renders acceptance letters, participation certificates and program committee certificates to PDF from
 // per-conference HTML templates, stores them privately and serves them by unguessable public token.
 package document
 
@@ -133,8 +133,8 @@ func (s *Service) ListTemplates(ctx context.Context, slug string) ([]DocTemplate
 	if err != nil {
 		return nil, err
 	}
-	out := make([]DocTemplate, 0, 2)
-	for _, k := range []DocKind{AcceptanceLetter, Certificate} {
+	out := make([]DocTemplate, 0, 3)
+	for _, k := range []DocKind{AcceptanceLetter, Certificate, CommitteeCertificate} {
 		row, err := s.templateRow(ctx, c.ID, k)
 		if err != nil {
 			return nil, err

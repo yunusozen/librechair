@@ -18,8 +18,15 @@ import (
 )
 
 func (s *Service) toIssued(d db.IssuedDocument, sub subinfo.Submission) DocIssued {
+	var subID, userID *uuid.UUID
+	if d.SubmissionID.Valid {
+		subID = &d.SubmissionID.UUID
+	}
+	if d.UserID.Valid {
+		userID = &d.UserID.UUID
+	}
 	return DocIssued{
-		Id: d.ID, Kind: DocKind(d.Kind), SubmissionId: d.SubmissionID, Number: sub.Number, Title: sub.Title,
+		Id: d.ID, Kind: DocKind(d.Kind), SubmissionId: subID, UserId: userID, Role: optional(d.MemberRole), Number: sub.Number, Title: sub.Title,
 		RecipientName: d.RecipientName, RecipientEmail: d.RecipientEmail, IssuedAt: d.IssuedAt, EmailedAt: d.EmailedAt,
 		DownloadCount: int(d.DownloadCount), Revoked: d.RevokedAt != nil,
 		PublicUrl: s.publicURL(d.PublicToken), VerifyUrl: s.verifyURL(d.PublicToken),
@@ -53,7 +60,7 @@ func (s *Service) ListIssued(ctx context.Context, slug string, kind *DocKind) ([
 	}
 	out := make([]DocIssued, 0, len(docs))
 	for _, d := range docs {
-		out = append(out, s.toIssued(d, byID[d.SubmissionID]))
+		out = append(out, s.toIssued(d, byID[d.SubmissionID.UUID]))
 	}
 	return out, nil
 }
@@ -91,7 +98,7 @@ func (s *Service) ListForSubmission(ctx context.Context, submissionID uuid.UUID)
 			return nil, err
 		}
 	}
-	docs, err := s.q.ListSubmissionDocuments(ctx, sub.ID)
+	docs, err := s.q.ListSubmissionDocuments(ctx, nullID(sub.ID))
 	if err != nil {
 		return nil, err
 	}
@@ -136,15 +143,17 @@ func (s *Service) Verify(ctx context.Context, token string) (DocVerification, er
 	if err != nil {
 		return DocVerification{}, err
 	}
-	sub, err := s.subs.ByID(ctx, d.SubmissionID)
-	if err != nil {
-		return DocVerification{}, err
+	var sub subinfo.Submission
+	if d.SubmissionID.Valid {
+		if sub, err = s.subs.ByID(ctx, d.SubmissionID.UUID); err != nil {
+			return DocVerification{}, err
+		}
 	}
 	cd := conferenceData(c)
 	v := DocVerification{
 		Valid: d.RevokedAt == nil, Revoked: d.RevokedAt != nil, Kind: DocKind(d.Kind), RecipientName: d.RecipientName,
 		ConferenceName: c.Name, ConferenceAcronym: c.Acronym, ConferenceDates: optional(cd.Dates), ConferenceLocation: optional(cd.Location),
-		PaperTitle: sub.Title, PaperNumber: sub.Number, IssuedAt: d.IssuedAt,
+		PaperTitle: sub.Title, PaperNumber: sub.Number, Role: optional(d.MemberRole), IssuedAt: d.IssuedAt,
 	}
 	if v.Valid {
 		u := s.publicURL(d.PublicToken)

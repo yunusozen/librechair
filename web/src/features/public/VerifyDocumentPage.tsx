@@ -15,6 +15,7 @@ type DocVerification = Schemas["DocVerification"];
 const KIND_LABELS: Record<Schemas["DocKind"], string> = {
   acceptance_letter: "Acceptance letter",
   certificate: "Certificate of presentation",
+  committee_certificate: "Certificate of appreciation",
 };
 
 export const documentVerificationQuery = (token: string) =>
@@ -95,10 +96,16 @@ function Verification({ v }: { v: DocVerification }) {
         <Row label="Issued to">
           <span className="text-base font-semibold">{v.recipientName}</span>
         </Row>
-        <Row label="Paper">
-          <span className="font-medium">{v.paperTitle}</span>
-          <span className="block text-muted">Submission #{v.paperNumber}</span>
-        </Row>
+        {v.role ? (
+          <Row label="Role">
+            <span className="font-medium">{v.role}</span>
+          </Row>
+        ) : (
+          <Row label="Paper">
+            <span className="font-medium">{v.paperTitle}</span>
+            <span className="block text-muted">Submission #{v.paperNumber}</span>
+          </Row>
+        )}
         <Row label="Conference">
           <span className="font-medium">{v.conferenceName}</span>
           {v.conferenceAcronym && <span className="text-muted"> ({v.conferenceAcronym})</span>}

@@ -195,7 +195,7 @@ func (s *Service) issueLetter(ctx context.Context, c confinfo.Conference, t tmpl
 	if err != nil {
 		return false, err
 	}
-	doc := db.CreateDocumentParams{ID: id, ConferenceID: c.ID, SubmissionID: sub.ID, Kind: string(AcceptanceLetter),
+	doc := db.CreateDocumentParams{ID: id, ConferenceID: c.ID, SubmissionID: nullID(sub.ID), Kind: string(AcceptanceLetter),
 		RecipientName: authors, RecipientEmail: strings.Join(recipients, ", "), PublicToken: token, EventKey: eventKey}
 	emailData := func() map[string]any {
 		return map[string]any{"ConferenceName": c.Name, "Acronym": c.Acronym, "Number": sub.Number, "Title": sub.Title,
@@ -203,7 +203,7 @@ func (s *Service) issueLetter(ctx context.Context, c confinfo.Conference, t tmpl
 			"Link": s.cfg.SiteURL + "/submissions/" + sub.ID.String()}
 	}
 	return s.store1(ctx, t, data, doc, func(q *db.Queries, tx pgx.Tx) error {
-		_, err := q.RevokeLetters(ctx, sub.ID)
+		_, err := q.RevokeLetters(ctx, nullID(sub.ID))
 		return err
 	}, sendEmail, "acceptance_letter", recipients, emailData)
 }
@@ -256,8 +256,8 @@ func (s *Service) store1(ctx context.Context, t tmpl, data Data, doc db.CreateDo
 
 var errAlreadyIssued = errors.New("document: already issued for this event")
 
-func (s *Service) queueEmail(ctx context.Context, tx pgx.Tx, q *db.Queries, docID, confID, subID uuid.UUID, key string, to []string, data map[string]any) (bool, error) {
-	e, ok, err := s.notifier.ComposeEmail(ctx, key, uuid.NullUUID{UUID: confID, Valid: true}, uuid.NullUUID{UUID: subID, Valid: true},
+func (s *Service) queueEmail(ctx context.Context, tx pgx.Tx, q *db.Queries, docID, confID uuid.UUID, subID uuid.NullUUID, key string, to []string, data map[string]any) (bool, error) {
+	e, ok, err := s.notifier.ComposeEmail(ctx, key, uuid.NullUUID{UUID: confID, Valid: true}, subID,
 		to, data, []uuid.UUID{docID})
 	if err != nil || !ok {
 		return false, err
@@ -370,7 +370,7 @@ func (s *Service) issueCertificate(ctx context.Context, c confinfo.Conference, t
 	}
 	data := Data{RecipientName: name, Authors: authorNames(sub), IsPresenter: a.IsPresenter, Paper: PaperData{Title: sub.Title, Number: sub.Number},
 		Conference: conferenceData(c), IssueDate: issueDate(s.now(), c.Timezone), VerifyURL: s.verifyURL(token), QRCode: qr}
-	doc := db.CreateDocumentParams{ID: id, ConferenceID: c.ID, SubmissionID: sub.ID, AuthorID: uuid.NullUUID{UUID: a.ID, Valid: true},
+	doc := db.CreateDocumentParams{ID: id, ConferenceID: c.ID, SubmissionID: nullID(sub.ID), AuthorID: uuid.NullUUID{UUID: a.ID, Valid: true},
 		Kind: string(Certificate), RecipientName: name, RecipientEmail: strings.TrimSpace(a.Email), PublicToken: token}
 	var to []string
 	if doc.RecipientEmail != "" {
@@ -381,7 +381,7 @@ func (s *Service) issueCertificate(ctx context.Context, c confinfo.Conference, t
 			"DocumentURL": s.publicURL(token), "VerifyURL": s.verifyURL(token)}
 	}
 	return s.store1(ctx, t, data, doc, func(q *db.Queries, tx pgx.Tx) error {
-		_, err := q.RevokeAuthorCertificates(ctx, db.RevokeAuthorCertificatesParams{SubmissionID: sub.ID, AuthorID: doc.AuthorID})
+		_, err := q.RevokeAuthorCertificates(ctx, db.RevokeAuthorCertificatesParams{SubmissionID: nullID(sub.ID), AuthorID: doc.AuthorID})
 		return err
 	}, sendEmail, "certificate", to, emailData)
 }
@@ -411,22 +411,32 @@ func (s *Service) Resend(ctx context.Context, id uuid.UUID) error {
 	if d.RevokedAt != nil {
 		return httpx.NewError(http.StatusConflict, "revoked", "This document has been revoked and cannot be sent.")
 	}
-	sub, err := s.subs.ByID(ctx, d.SubmissionID)
-	if err != nil {
-		return err
-	}
 	var key string
 	var to []string
-	data := map[string]any{"ConferenceName": c.Name, "Acronym": c.Acronym, "Number": sub.Number, "Title": sub.Title,
+	data := map[string]any{"ConferenceName": c.Name, "Acronym": c.Acronym,
 		"DocumentURL": s.publicURL(d.PublicToken), "VerifyURL": s.verifyURL(d.PublicToken)}
-	if DocKind(d.Kind) == AcceptanceLetter {
+	var sub subinfo.Submission
+	if d.SubmissionID.Valid {
+		if sub, err = s.subs.ByID(ctx, d.SubmissionID.UUID); err != nil {
+			return err
+		}
+		data["Number"], data["Title"] = sub.Number, sub.Title
+	}
+	switch DocKind(d.Kind) {
+	case CommitteeCertificate:
+		key = "committee_certificate"
+		if d.RecipientEmail != "" {
+			to = []string{d.RecipientEmail}
+		}
+		data["Name"], data["Role"] = d.RecipientName, d.MemberRole
+	case AcceptanceLetter:
 		key = "acceptance_letter"
 		if to, err = s.letterRecipients(ctx, sub); err != nil {
 			return err
 		}
 		data["AuthorNames"] = authorNames(sub)
 		data["Link"] = s.cfg.SiteURL + "/submissions/" + sub.ID.String()
-	} else {
+	default:
 		key = "certificate"
 		if d.RecipientEmail != "" {
 			to = []string{d.RecipientEmail}
@@ -476,7 +486,7 @@ func eventKey(e events.DecisionNotified) string {
 // the paper's letters and certificates (a decision changed after an earlier acceptance).
 func (s *Service) onDecision(ctx context.Context, e events.DecisionNotified) error {
 	if e.Decision == "rejected" {
-		revoked, err := s.q.RevokeSubmissionDocuments(ctx, e.SubmissionID) // idempotent
+		revoked, err := s.q.RevokeSubmissionDocuments(ctx, nullID(e.SubmissionID)) // idempotent
 		if err == nil && len(revoked) > 0 {
 			slog.InfoContext(ctx, "document: rejection notified, documents revoked", "submission", e.SubmissionID, "count", len(revoked))
 		}
@@ -551,7 +561,10 @@ func (s *Service) filename(ctx context.Context, d db.IssuedDocument) (string, er
 	if err != nil {
 		return "", err
 	}
-	sub, err := s.subs.ByID(ctx, d.SubmissionID)
+	if !d.SubmissionID.Valid {
+		return fileSafe(c.Acronym) + "-" + strings.ReplaceAll(d.Kind, "_", "-") + "-" + fileSafe(d.RecipientName) + ".pdf", nil
+	}
+	sub, err := s.subs.ByID(ctx, d.SubmissionID.UUID)
 	if err != nil {
 		return "", err
 	}
@@ -577,3 +590,6 @@ func fileSafe(s string) string {
 	}
 	return out
 }
+
+// nullID wraps a (non-nil) id for the nullable submission_id columns.
+func nullID(id uuid.UUID) uuid.NullUUID { return uuid.NullUUID{UUID: id, Valid: true} }

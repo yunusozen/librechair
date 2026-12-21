@@ -1,0 +1,15 @@
+{{define "subject"}}{{.Acronym}}: your certificate as {{.Role}}{{end}}
+{{define "body"}}Dear {{.Name}},
+
+Thank you for serving as {{.Role}} of {{.ConferenceName}} ({{.Acronym}}). Please find attached your certificate.
+
+You can also download it here:
+
+{{.DocumentURL}}
+
+Anyone can confirm that the certificate is genuine at:
+
+{{.VerifyURL}}
+
+{{.SiteName}}
+{{end}}

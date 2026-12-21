@@ -118,7 +118,7 @@ export function docErrorText(e: unknown): string {
 export function countBySubmission(docs: DocIssued[] | undefined): Map<string, DocIssued[]> {
   const m = new Map<string, DocIssued[]>();
   for (const d of docs ?? []) {
-    if (d.revoked) continue;
+    if (d.revoked || !d.submissionId) continue;
     const list = m.get(d.submissionId);
     if (list) list.push(d);
     else m.set(d.submissionId, [d]);

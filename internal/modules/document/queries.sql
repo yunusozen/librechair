@@ -33,8 +33,8 @@ FROM document_templates WHERE conference_id = @source_conference_id::uuid
 ON CONFLICT (conference_id, kind) DO NOTHING;
 
 -- name: CreateDocument :one
-INSERT INTO issued_documents (id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, event_key)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO issued_documents (id, conference_id, submission_id, author_id, kind, recipient_name, recipient_email, public_token, storage_key, event_key, user_id, member_role)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 RETURNING *;
 
 -- name: RevokeLetters :many
@@ -46,6 +46,12 @@ RETURNING id;
 -- name: RevokeAuthorCertificates :many
 UPDATE issued_documents SET revoked_at = now()
 WHERE submission_id = $1 AND author_id = $2 AND kind = 'certificate' AND revoked_at IS NULL
+RETURNING id;
+
+-- name: RevokeMemberCertificates :many
+-- Re-issue: revokes the member's current committee certificate(s) of the conference.
+UPDATE issued_documents SET revoked_at = now()
+WHERE conference_id = $1 AND user_id = $2 AND kind = 'committee_certificate' AND revoked_at IS NULL
 RETURNING id;
 
 -- name: RevokeSubmissionDocuments :many

@@ -25,7 +25,7 @@ and your email and document templates are copied; all deadlines move by the same
 - **User directory**: browse registered users connected to this conference as chairs, reviewers, submitters or authors. Accounts with no recorded connection do not appear.
 - **Committee**: invite PC members (one per line, `Name <email>`); they get an email with a link.
   Give reviewers expertise topics and an optional review limit.
-- **Documents**: adjust the acceptance letter and certificate templates, upload a letterhead or frame
+- **Documents**: adjust the acceptance letter, certificate and committee certificate templates, upload a letterhead or frame
   image and a signature, and use **Preview PDF** to check them.
 - **Emails → Templates**: optionally adapt the wording of any email the conference sends.
 
@@ -66,9 +66,12 @@ its details and download files.
 1. **Presented & certificates**: mark the papers that were presented.
 2. **Issue certificates**: one certificate per presenting author (or per author, depending on
    Settings), emailed with a PDF and a verification link. Re-issuing replaces the previous one.
-3. Anyone can check a certificate or letter at the verification link or by scanning its QR code.
+3. **Committee certificates**: on **Documents → Committee certificate**, issue a certificate to every
+   committee member (or a selection). Chairs get *Program Committee Chair*, everyone else *Program
+   Committee Member*; each member can be emailed the PDF. Re-issuing replaces the previous one.
+4. Anyone can check a certificate or letter at the verification link or by scanning its QR code.
    **Documents → Issued documents** lets you resend or revoke a document.
-4. Set the phase to **Finished** and, next season, create the **Next edition**.
+5. Set the phase to **Finished** and, next season, create the **Next edition**.
 
 ## Bulk email
 

@@ -37,6 +37,7 @@ import {
   type DocTemplate,
   type DocTemplateInput,
 } from "./api";
+import { CommitteeCertificates } from "./CommitteeCertificates";
 import { PlaceholderList, copyText, insertAtCursor, monoTextarea } from "./editor-helpers";
 
 type Tab = DocKind | "issued";
@@ -45,6 +46,7 @@ type Toast = ReturnType<typeof useToast>["show"];
 const TABS: { value: Tab; label: string }[] = [
   { value: "acceptance_letter", label: "Acceptance letter" },
   { value: "certificate", label: "Certificate" },
+  { value: "committee_certificate", label: "Committee certificate" },
   { value: "issued", label: "Issued documents" },
 ];
 
@@ -59,17 +61,18 @@ export function DocumentsPage() {
     <div className="space-y-5">
       <SectionHeading
         title="Documents"
-        description="Acceptance letters and participation certificates are rendered to PDF from these templates. Every issued document has a public link and a verification page (also reachable from the QR code on the PDF)."
+        description="Acceptance letters, participation certificates and program committee certificates are rendered to PDF from these templates. Every issued document has a public link and a verification page (also reachable from the QR code on the PDF)."
       />
       <Tabs label="Documents" items={TABS} value={tab} onChange={setTab} />
       {tab !== "issued" && q.isPending && <PageSpinner />}
       {tab !== "issued" && q.isError && <QueryError error={q.error} />}
       {q.data &&
-        (["acceptance_letter", "certificate"] as DocKind[]).map((kind) => {
+        (["acceptance_letter", "certificate", "committee_certificate"] as DocKind[]).map((kind) => {
           const t = q.data.find((x) => x.kind === kind);
           // Editors stay mounted (hidden) so unsaved edits survive switching tabs.
           return (
-            <div key={kind} hidden={tab !== kind}>
+            <div key={kind} hidden={tab !== kind} className={kind === "committee_certificate" ? "space-y-5" : undefined}>
+              {kind === "committee_certificate" && tab === kind && <CommitteeCertificates slug={slug} toast={toast.show} />}
               {t ? (
                 <TemplateEditor key={`${kind}:${t.isDefault ? "default" : (t.updatedAt ?? "saved")}`} slug={slug} template={t} toast={toast.show} />
               ) : (
@@ -524,6 +527,7 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
           <option value="">All kinds</option>
           <option value="acceptance_letter">Acceptance letters</option>
           <option value="certificate">Certificates</option>
+          <option value="committee_certificate">Committee certificates</option>
         </Select>
       </div>
 
@@ -568,7 +572,13 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5">{KIND_LABELS[d.kind]}</td>
                     <td className="max-w-72 px-3 py-2.5">
-                      <span className="tabular-nums">#{d.number}</span> <span className="text-muted" title={d.title}>{truncate(d.title, 60)}</span>
+                      {d.submissionId ? (
+                        <>
+                          <span className="tabular-nums">#{d.number}</span> <span className="text-muted" title={d.title}>{truncate(d.title, 60)}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted">{d.role ?? "Committee"}</span>
+                      )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5">{formatTimestamp(d.issuedAt)}</td>
                     <td className="whitespace-nowrap px-3 py-2.5">{d.emailedAt ? formatTimestamp(d.emailedAt) : <span className="text-muted">Not emailed</span>}</td>
@@ -595,7 +605,7 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
                     <StatusBadge revoked={d.revoked} />
                   </div>
                   <p className="mt-2 text-sm">
-                    <span className="font-medium">{KIND_LABELS[d.kind]}</span> · #{d.number} {d.title}
+                    <span className="font-medium">{KIND_LABELS[d.kind]}</span> · {d.submissionId ? `#${d.number} ${d.title}` : (d.role ?? "Committee")}
                   </p>
                   <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
                     <div>
@@ -630,7 +640,8 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
       >
         {revokeTarget && (
           <p>
-            The {KIND_LABELS[revokeTarget.kind].toLowerCase()} for <strong>{revokeTarget.recipientName}</strong> (#{revokeTarget.number}) will no longer be
+            The {KIND_LABELS[revokeTarget.kind].toLowerCase()} for <strong>{revokeTarget.recipientName}</strong>
+            {revokeTarget.submissionId ? ` (#${revokeTarget.number})` : ""} will no longer be
             downloadable, and its verification page will show it as revoked. This cannot be undone; issue a new document instead if needed.
           </p>
         )}

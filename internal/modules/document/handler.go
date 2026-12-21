@@ -164,6 +164,16 @@ func (h *handler) IssueCertificates(w http.ResponseWriter, r *http.Request, slug
 	reply(w, r, http.StatusOK, out, err)
 }
 
+func (h *handler) IssueCommitteeCertificates(w http.ResponseWriter, r *http.Request, slug Slug) {
+	var in DocCommitteeIssueInput
+	if err := httpx.Decode(r, &in); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	out, err := h.svc.IssueCommitteeCertificates(r.Context(), slug, in)
+	reply(w, r, http.StatusOK, out, err)
+}
+
 func (h *handler) RevokeDocument(w http.ResponseWriter, r *http.Request, documentId DocumentId) {
 	noContent(w, r, h.svc.Revoke(r.Context(), documentId))
 }
