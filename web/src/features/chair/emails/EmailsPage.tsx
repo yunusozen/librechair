@@ -622,8 +622,15 @@ function LogTab({ slug }: { slug: string }) {
       ) : (
         <div className={cn("space-y-3", q.isPlaceholderData && "opacity-70")}>
           {/* Table (xl) */}
-          <div className="hidden overflow-x-auto rounded-xl border border-line bg-surface xl:block">
-            <table className="w-full text-sm">
+          <div className="hidden overflow-hidden rounded-xl border border-line bg-surface xl:block">
+            <table className="w-full table-fixed text-sm">
+              <colgroup>
+                <col className="w-44" />
+                <col className="w-32" />
+                <col className="w-[24%]" />
+                <col />
+                <col className="w-28" />
+              </colgroup>
               <thead className="border-b border-line bg-paper/60 text-left text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">Time</th>
@@ -637,11 +644,11 @@ function LogTab({ slug }: { slug: string }) {
                 {items.map((m) => (
                   <tr key={m.id} className="cursor-pointer hover:bg-paper/60" onClick={() => setOpenId(m.id)}>
                     <td className="whitespace-nowrap px-4 py-2.5 text-muted">{formatTimestamp(m.createdAt)}</td>
-                    <td className="max-w-48 truncate px-3 py-2.5">{templateName(m.templateKey)}</td>
-                    <td className="max-w-64 truncate px-3 py-2.5" title={m.to.join(", ")}>
+                    <td className="truncate px-3 py-2.5">{templateName(m.templateKey)}</td>
+                    <td className="truncate px-3 py-2.5" title={m.to.join(", ")}>
                       {recipientsText(m.to)}
                     </td>
-                    <td className="max-w-96 px-3 py-2.5">
+                    <td className="px-3 py-2.5">
                       <button type="button" className="block max-w-full truncate text-left font-medium text-ink hover:text-brand" onClick={() => setOpenId(m.id)}>
                         {m.subject}
                       </button>

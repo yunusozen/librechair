@@ -30,7 +30,7 @@ export function Tabs<T extends string>({
     ref.current?.querySelector<HTMLButtonElement>(`[data-value="${next.value}"]`)?.focus();
   };
   return (
-    <div ref={ref} role="tablist" aria-label={label} onKeyDown={onKey} className={cn("flex gap-1 overflow-x-auto border-b border-line", className)}>
+    <div ref={ref} role="tablist" aria-label={label} onKeyDown={onKey} className={cn("flex gap-1 overflow-x-auto border-b border-line pb-px", className)}>
       {items.map((t) => {
         const active = t.value === value;
         return (
