@@ -2182,8 +2182,9 @@ paths:
       operationId: listDocumentTemplates
       tags:
         - templates
-      summary: All templates (acceptance_letter, certificate, committee_certificate);
-        defaults are returned when the chair has not saved one.
+      summary: All templates (acceptance_letter, certificate, committee_certificate,
+        conference_statement); defaults are returned when the chair has not
+        saved one.
       responses:
         "200":
           description: Templates
@@ -2423,6 +2424,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DocCommitteeIssueResult"
+        "503":
+          $ref: "#/components/responses/Error"
+  /api/conferences/{slug}/documents/statement:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      operationId: issueStatement
+      tags:
+        - documents
+      summary: >
+        Publish the conference statement from the saved template, with the
+        current submission figures. A conference
+
+        has one valid statement: publishing again revokes the previous one.
+        Nothing is emailed.
+      responses:
+        "200":
+          description: The published statement
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocIssued"
+        "422":
+          $ref: "#/components/responses/Error"
         "503":
           $ref: "#/components/responses/Error"
   /api/documents/{documentId}/revoke:
@@ -5327,6 +5352,7 @@ components:
         - acceptance_letter
         - certificate
         - committee_certificate
+        - conference_statement
     DocPlaceholder:
       type: object
       required:
@@ -5490,7 +5516,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: Null for committee certificates
+          description: Null for committee certificates and conference statements
         number:
           type: integer
           description: Paper number (0 for committee certificates)

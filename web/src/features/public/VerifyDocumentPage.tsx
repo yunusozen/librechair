@@ -16,6 +16,7 @@ const KIND_LABELS: Record<Schemas["DocKind"], string> = {
   acceptance_letter: "Acceptance letter",
   certificate: "Certificate of presentation",
   committee_certificate: "Certificate of appreciation",
+  conference_statement: "Conference statement",
 };
 
 export const documentVerificationQuery = (token: string) =>
@@ -93,10 +94,12 @@ function Verification({ v }: { v: DocVerification }) {
 
       <dl className="divide-y divide-line px-6 text-sm">
         <Row label="Document">{kind}</Row>
-        <Row label="Issued to">
-          <span className="text-base font-semibold">{v.recipientName}</span>
-        </Row>
-        {v.role ? (
+        {v.kind !== "conference_statement" && (
+          <Row label="Issued to">
+            <span className="text-base font-semibold">{v.recipientName}</span>
+          </Row>
+        )}
+        {v.kind === "conference_statement" ? null : v.role ? (
           <Row label="Role">
             <span className="font-medium">{v.role}</span>
           </Row>

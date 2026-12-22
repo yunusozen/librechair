@@ -3,7 +3,7 @@ info:
   title: LibreChair Document API
   version: 0.1.0
   description: |
-    Acceptance letters, participation certificates and program committee certificates rendered to PDF from per-conference HTML templates
+    Acceptance letters, participation and program committee certificates and conference statements rendered to PDF from per-conference HTML templates
     (Go html/template syntax). Every issued document has an unguessable public token: anyone with the link can
     download it, and a verification page confirms it is genuine (also reached from the QR code on the PDF).
 tags:
@@ -16,7 +16,7 @@ paths:
     get:
       operationId: listDocumentTemplates
       tags: [templates]
-      summary: All templates (acceptance_letter, certificate, committee_certificate); defaults are returned when the chair has not saved one.
+      summary: All templates (acceptance_letter, certificate, committee_certificate, conference_statement); defaults are returned when the chair has not saved one.
       responses:
         '200':
           description: Templates
@@ -192,6 +192,22 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/DocCommitteeIssueResult' }
         '503': { $ref: '#/components/responses/Error' }
+  /api/conferences/{slug}/documents/statement:
+    parameters: [{ $ref: '#/components/parameters/Slug' }]
+    post:
+      operationId: issueStatement
+      tags: [documents]
+      summary: |
+        Publish the conference statement from the saved template, with the current submission figures. A conference
+        has one valid statement: publishing again revokes the previous one. Nothing is emailed.
+      responses:
+        '200':
+          description: The published statement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DocIssued' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /api/documents/{documentId}/revoke:
     parameters: [{ $ref: '#/components/parameters/DocumentId' }]
     post:
@@ -304,7 +320,7 @@ components:
 
     DocKind:
       type: string
-      enum: [acceptance_letter, certificate, committee_certificate]
+      enum: [acceptance_letter, certificate, committee_certificate, conference_statement]
 
     DocPlaceholder:
       type: object
@@ -394,7 +410,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         kind: { $ref: '#/components/schemas/DocKind' }
-        submissionId: { type: string, format: uuid, nullable: true, description: Null for committee certificates }
+        submissionId: { type: string, format: uuid, nullable: true, description: Null for committee certificates and conference statements }
         number: { type: integer, description: Paper number (0 for committee certificates) }
         title: { type: string, description: Paper title (empty for committee certificates) }
         userId: { type: string, format: uuid, nullable: true, description: The committee member (committee certificates only) }

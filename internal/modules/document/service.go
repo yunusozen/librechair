@@ -1,4 +1,4 @@
-// Package document renders acceptance letters, participation certificates and program committee certificates to PDF from
+// Package document renders acceptance letters, participation and program committee certificates and conference statements to PDF from
 // per-conference HTML templates, stores them privately and serves them by unguessable public token.
 package document
 
@@ -133,8 +133,8 @@ func (s *Service) ListTemplates(ctx context.Context, slug string) ([]DocTemplate
 	if err != nil {
 		return nil, err
 	}
-	out := make([]DocTemplate, 0, 3)
-	for _, k := range []DocKind{AcceptanceLetter, Certificate, CommitteeCertificate} {
+	out := make([]DocTemplate, 0, 4)
+	for _, k := range []DocKind{AcceptanceLetter, Certificate, CommitteeCertificate, ConferenceStatement} {
 		row, err := s.templateRow(ctx, c.ID, k)
 		if err != nil {
 			return nil, err
@@ -210,7 +210,14 @@ func (s *Service) PreviewTemplate(ctx context.Context, slug string, kind DocKind
 	}
 	t := tmpl{Kind: kind, HTML: in.Html, CSS: in.Css, Landscape: in.Landscape, SignerName: in.SignerName, SignerTitle: in.SignerTitle,
 		BackgroundURL: saved.BackgroundURL, SignatureURL: saved.SignatureURL}
-	out, err := s.renderPDF(ctx, t, s.sampleData(kind))
+	data := s.sampleData(kind)
+	if kind == ConferenceStatement {
+		// The statement names no person, so its preview is the real draft, with the current figures.
+		if data, err = s.statementData(ctx, c, uuid.New()); err != nil {
+			return nil, err
+		}
+	}
+	out, err := s.renderPDF(ctx, t, data)
 	if isUnavailable(err) {
 		return nil, errPDFUnavailable
 	}

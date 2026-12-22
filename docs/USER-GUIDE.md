@@ -69,9 +69,12 @@ its details and download files.
 3. **Committee certificates**: on **Documents → Committee certificate**, issue a certificate to every
    committee member (or a selection). Chairs get *Program Committee Chair*, everyone else *Program
    Committee Member*; each member can be emailed the PDF. Re-issuing replaces the previous one.
-4. Anyone can check a certificate or letter at the verification link or by scanning its QR code.
+4. **Conference statement**: on **Documents → Conference statement**, edit and preview one letter about the
+   whole conference, save it and **Publish statement**. Share its link with participants and committee
+   members who need it for their institution; it is not emailed. Publishing again revokes the previous one.
+5. Anyone can check a certificate, letter or statement at the verification link or by scanning its QR code.
    **Documents → Issued documents** lets you resend or revoke a document.
-5. Set the phase to **Finished** and, next season, create the **Next edition**.
+6. Set the phase to **Finished** and, next season, create the **Next edition**.
 
 ## Bulk email
 

@@ -38,6 +38,7 @@ import {
   type DocTemplateInput,
 } from "./api";
 import { CommitteeCertificates } from "./CommitteeCertificates";
+import { ConferenceStatement } from "./ConferenceStatement";
 import { PlaceholderList, copyText, insertAtCursor, monoTextarea } from "./editor-helpers";
 
 type Tab = DocKind | "issued";
@@ -47,6 +48,7 @@ const TABS: { value: Tab; label: string }[] = [
   { value: "acceptance_letter", label: "Acceptance letter" },
   { value: "certificate", label: "Certificate" },
   { value: "committee_certificate", label: "Committee certificate" },
+  { value: "conference_statement", label: "Conference statement" },
   { value: "issued", label: "Issued documents" },
 ];
 
@@ -61,18 +63,19 @@ export function DocumentsPage() {
     <div className="space-y-5">
       <SectionHeading
         title="Documents"
-        description="Acceptance letters, participation certificates and program committee certificates are rendered to PDF from these templates. Every issued document has a public link and a verification page (also reachable from the QR code on the PDF)."
+        description="Acceptance letters, certificates and the conference statement are rendered to PDF from these templates. Every issued document has a public link and a verification page (also reachable from the QR code on the PDF)."
       />
       <Tabs label="Documents" items={TABS} value={tab} onChange={setTab} />
       {tab !== "issued" && q.isPending && <PageSpinner />}
       {tab !== "issued" && q.isError && <QueryError error={q.error} />}
       {q.data &&
-        (["acceptance_letter", "certificate", "committee_certificate"] as DocKind[]).map((kind) => {
+        (["acceptance_letter", "certificate", "committee_certificate", "conference_statement"] as DocKind[]).map((kind) => {
           const t = q.data.find((x) => x.kind === kind);
           // Editors stay mounted (hidden) so unsaved edits survive switching tabs.
           return (
-            <div key={kind} hidden={tab !== kind} className={kind === "committee_certificate" ? "space-y-5" : undefined}>
+            <div key={kind} hidden={tab !== kind} className="space-y-5">
               {kind === "committee_certificate" && tab === kind && <CommitteeCertificates slug={slug} toast={toast.show} />}
+              {kind === "conference_statement" && tab === kind && <ConferenceStatement slug={slug} toast={toast.show} />}
               {t ? (
                 <TemplateEditor key={`${kind}:${t.isDefault ? "default" : (t.updatedAt ?? "saved")}`} slug={slug} template={t} toast={toast.show} />
               ) : (
@@ -217,7 +220,7 @@ function TemplateEditor({ slug, template, toast }: { slug: string; template: Doc
                 Templates use Go template syntax: <code className="font-mono">{"{{.RecipientName}}"}</code> prints a value,{" "}
                 <code className="font-mono">{"{{if .PaperTitle}}…{{end}}"}</code> shows text conditionally. Values are HTML-escaped
                 automatically. The background and signature images below are embedded into the PDF, so no external links are needed.
-                Preview renders your unsaved changes with sample data.
+                Preview renders your unsaved changes with sample data{kind === "conference_statement" ? ", except the statement, which uses the conference's real figures" : ""}.
               </p>
             </Alert>
 
@@ -508,7 +511,7 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
       <IconAction label="Copy verification link" onClick={() => void copyVerify(d)}>
         <Link2 className="size-4" aria-hidden />
       </IconAction>
-      <IconAction label="Resend email" onClick={() => resend.mutate(d)} disabled={d.revoked || (resend.isPending && resend.variables?.id === d.id)}>
+      <IconAction label="Resend email" onClick={() => resend.mutate(d)} disabled={d.revoked || d.kind === "conference_statement" || (resend.isPending && resend.variables?.id === d.id)}>
         <Mail className="size-4" aria-hidden />
       </IconAction>
       <IconAction label="Revoke" onClick={() => setRevokeTarget(d)} disabled={d.revoked} danger>
@@ -528,6 +531,7 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
           <option value="acceptance_letter">Acceptance letters</option>
           <option value="certificate">Certificates</option>
           <option value="committee_certificate">Committee certificates</option>
+          <option value="conference_statement">Conference statements</option>
         </Select>
       </div>
 
@@ -577,7 +581,7 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
                           <span className="tabular-nums">#{d.number}</span> <span className="text-muted" title={d.title}>{truncate(d.title, 60)}</span>
                         </>
                       ) : (
-                        <span className="text-muted">{d.role ?? "Committee"}</span>
+                        <span className="text-muted">{d.kind === "conference_statement" ? "—" : (d.role ?? "Committee")}</span>
                       )}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5">{formatTimestamp(d.issuedAt)}</td>
@@ -605,7 +609,7 @@ function IssuedDocuments({ slug, toast }: { slug: string; toast: Toast }) {
                     <StatusBadge revoked={d.revoked} />
                   </div>
                   <p className="mt-2 text-sm">
-                    <span className="font-medium">{KIND_LABELS[d.kind]}</span> · {d.submissionId ? `#${d.number} ${d.title}` : (d.role ?? "Committee")}
+                    <span className="font-medium">{KIND_LABELS[d.kind]}</span> · {d.submissionId ? `#${d.number} ${d.title}` : d.kind === "conference_statement" ? "Whole conference" : (d.role ?? "Committee")}
                   </p>
                   <dl className="mt-2 grid grid-cols-3 gap-2 text-xs">
                     <div>

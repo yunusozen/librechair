@@ -174,6 +174,11 @@ func (h *handler) IssueCommitteeCertificates(w http.ResponseWriter, r *http.Requ
 	reply(w, r, http.StatusOK, out, err)
 }
 
+func (h *handler) IssueStatement(w http.ResponseWriter, r *http.Request, slug Slug) {
+	out, err := h.svc.IssueStatement(r.Context(), slug)
+	reply(w, r, http.StatusOK, out, err)
+}
+
 func (h *handler) RevokeDocument(w http.ResponseWriter, r *http.Request, documentId DocumentId) {
 	noContent(w, r, h.svc.Revoke(r.Context(), documentId))
 }

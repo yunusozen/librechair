@@ -202,11 +202,11 @@ func TestTemplates(t *testing.T) {
 	w := newWorld(t)
 	ctx := w.chair
 	list, err := w.svc.ListTemplates(ctx, w.conf.Slug)
-	if err != nil || len(list) != 3 || !list[0].IsDefault || list[0].Landscape || !list[1].Landscape || len(list[0].Placeholders) < 15 {
+	if err != nil || len(list) != 4 || !list[0].IsDefault || list[0].Landscape || !list[1].Landscape || len(list[0].Placeholders) < 15 {
 		t.Fatalf("%+v %v", list, err)
 	}
-	// both defaults render with sample data
-	for _, k := range []DocKind{AcceptanceLetter, Certificate, CommitteeCertificate} {
+	// the defaults render with sample data
+	for _, k := range []DocKind{AcceptanceLetter, Certificate, CommitteeCertificate, ConferenceStatement} {
 		b := builtins[k]
 		if err := w.svc.validateHTML(k, DocTemplateInput{Html: b.HTML, Css: b.CSS, Landscape: b.Landscape}); err != nil {
 			t.Fatalf("%s default: %v", k, err)
@@ -590,5 +590,56 @@ func TestIssueCommitteeCertificates(t *testing.T) {
 	_, err = w.svc.IssueCommitteeCertificates(auth.WithUser(context.Background(), &auth.User{ID: member.ID}), w.conf.Slug, DocCommitteeIssueInput{})
 	if err == nil {
 		t.Fatal("non-chair issued committee certificates")
+	}
+}
+
+func TestConferenceStatement(t *testing.T) {
+	w := newWorld(t)
+	ctx := w.chair
+	ann := w.user("ann@example.org", "Ann", "Author")
+	w.sub("accepted", true, ann.ID, author("Ann", "ann@example.org", true, true), author("Bo", "bo@example.org", false, false))
+	w.sub("accepted", true, ann.ID, author("Ann", "ANN@example.org", true, true))
+	w.sub("accepted", false, ann.ID, author("Cy", "cy@example.org", true, true))
+	w.sub("withdrawn", false, ann.ID, author("Di", "di@example.org", true, true))
+
+	stats, err := w.svc.statementStats(ctx, w.conf.ID)
+	if err != nil || stats != (StatsData{Submissions: 4, Accepted: 3, Presented: 2, PresentedAuthors: 2}) {
+		t.Fatalf("%+v %v", stats, err)
+	}
+
+	first, err := w.svc.IssueStatement(ctx, w.conf.Slug)
+	if err != nil || first.Kind != ConferenceStatement || first.SubmissionId != nil || first.UserId != nil {
+		t.Fatalf("%+v %v", first, err)
+	}
+	page := w.render.pages[len(w.render.pages)-1]
+	if !strings.Contains(page, "received 4 paper submissions, and 3 papers were accepted") ||
+		!strings.Contains(page, "written by 2 authors") || !strings.Contains(page, "size: A4 portrait") {
+		t.Fatal("statement page: " + page)
+	}
+
+	// publishing again leaves one valid statement
+	second, err := w.svc.IssueStatement(ctx, w.conf.Slug)
+	if err != nil || w.count(`SELECT count(*) FROM issued_documents WHERE kind = 'conference_statement' AND revoked_at IS NULL`) != 1 {
+		t.Fatalf("%+v %v", second, err)
+	}
+	old, err := w.svc.Verify(context.Background(), strings.TrimPrefix(first.VerifyUrl, "http://site/verify/"))
+	if err != nil || old.Valid || !old.Revoked {
+		t.Fatalf("%+v %v", old, err)
+	}
+	token := strings.TrimPrefix(second.VerifyUrl, "http://site/verify/")
+	v, err := w.svc.Verify(context.Background(), token)
+	if err != nil || !v.Valid || v.Kind != ConferenceStatement {
+		t.Fatalf("%+v %v", v, err)
+	}
+	rc, name, err := w.svc.Download(context.Background(), token)
+	if err != nil || name != "ICAI-2027-conference-statement.pdf" {
+		t.Fatalf("%q %v", name, err)
+	}
+	rc.Close()
+	isStatus(t, w.svc.Resend(ctx, second.Id), 422)
+
+	_, err = w.svc.IssueStatement(auth.WithUser(context.Background(), &auth.User{ID: ann.ID}), w.conf.Slug)
+	if err == nil {
+		t.Fatal("non-chair published a statement")
 	}
 }

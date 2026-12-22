@@ -37,6 +37,7 @@ var builtins = map[DocKind]builtin{
 	AcceptanceLetter:     {HTML: mustDefault("acceptance_letter.html"), CSS: mustDefault("acceptance_letter.css"), Landscape: false},
 	Certificate:          {HTML: mustDefault("certificate.html"), CSS: mustDefault("certificate.css"), Landscape: true},
 	CommitteeCertificate: {HTML: mustDefault("committee_certificate.html"), CSS: mustDefault("committee_certificate.css"), Landscape: true},
+	ConferenceStatement:  {HTML: mustDefault("conference_statement.html"), CSS: mustDefault("conference_statement.css"), Landscape: false},
 }
 
 // Data is what document templates see (Go html/template). Every field is listed in placeholders.
@@ -54,6 +55,12 @@ type Data struct {
 	SignatureURL  template.URL
 	SignerName    string
 	SignerTitle   string
+	Stats         StatsData
+}
+
+// StatsData are the conference figures of a conference statement (zero on other documents).
+type StatsData struct {
+	Submissions, Accepted, Presented, PresentedAuthors int
 }
 
 type PaperData struct {
@@ -77,6 +84,10 @@ var placeholders = []DocPlaceholder{
 	{Name: "{{.Conference.Dates}}", Description: "Conference dates, e.g. 10–12 April 2027 (empty when not set)"},
 	{Name: "{{.Conference.Location}}", Description: "Conference location (empty when not set)"},
 	{Name: "{{.IssueDate}}", Description: "Date of issue, e.g. 29 November 2026"},
+	{Name: "{{.Stats.Submissions}}", Description: "Conference statement: number of paper submissions, including withdrawn ones"},
+	{Name: "{{.Stats.Accepted}}", Description: "Conference statement: number of accepted papers"},
+	{Name: "{{.Stats.Presented}}", Description: "Conference statement: number of accepted papers marked as presented"},
+	{Name: "{{.Stats.PresentedAuthors}}", Description: "Conference statement: number of distinct authors of the presented papers"},
 	{Name: "{{.VerifyURL}}", Description: "Verification page of this document"},
 	{Name: "{{.QRCode}}", Description: `QR code image of the verification link, for <img src="{{.QRCode}}">`},
 	{Name: "{{.BackgroundURL}}", Description: "Uploaded background image (data URI, empty when none). It is already placed behind the whole page automatically; use it only for custom placement"},
@@ -217,6 +228,9 @@ func (s *Service) sampleData(kind DocKind) Data {
 		d.RecipientName, d.IsPresenter = "Ada Lovelace", true
 	case CommitteeCertificate:
 		d.RecipientName, d.Role, d.Paper = "Grace Hopper", roleMember, PaperData{}
+	case ConferenceStatement:
+		d.RecipientName, d.Authors, d.Paper = statementRecipient, "", PaperData{}
+		d.Stats = StatsData{Submissions: 120, Accepted: 64, Presented: 58, PresentedAuthors: 141}
 	}
 	return d
 }

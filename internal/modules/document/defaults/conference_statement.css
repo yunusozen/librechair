@@ -1,0 +1,18 @@
+body {
+  font-family: Georgia, "Times New Roman", "Liberation Serif", serif;
+  color: #1f2933;
+  font-size: 11.5pt;
+  line-height: 1.55;
+}
+.statement { width: 210mm; min-height: 297mm; box-sizing: border-box; padding: 24mm 24mm 18mm; display: flex; flex-direction: column; }
+header { text-align: center; border-bottom: 0.5mm solid #1d3b6e; padding-bottom: 6mm; }
+h1 { font-size: 16pt; line-height: 1.35; color: #1d3b6e; margin: 0 0 3mm; }
+.meta { font-size: 11pt; color: #52606d; }
+h2 { font-size: 13pt; margin: 14mm 0 6mm; }
+p { margin: 0 0 4mm; }
+.signature-block { margin-top: 10mm; }
+.signature-block p { margin: 0 0 1mm; }
+.signature { display: block; max-height: 18mm; max-width: 60mm; margin: 2mm 0; }
+.signer { font-weight: bold; }
+footer { margin-top: auto; display: flex; align-items: center; gap: 5mm; padding-top: 8mm; font-size: 8pt; color: #7b8794; }
+.qr { width: 24mm; height: 24mm; }

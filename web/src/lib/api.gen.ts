@@ -1596,7 +1596,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** All templates (acceptance_letter, certificate, committee_certificate); defaults are returned when the chair has not saved one. */
+        /** All templates (acceptance_letter, certificate, committee_certificate, conference_statement); defaults are returned when the chair has not saved one. */
         get: operations["listDocumentTemplates"];
         put?: never;
         post?: never;
@@ -1752,6 +1752,28 @@ export interface paths {
          *     Member. Re-issuing revokes the member's previous committee certificate. sendEmail emails each member.
          */
         post: operations["issueCommitteeCertificates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/conferences/{slug}/documents/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish the conference statement from the saved template, with the current submission figures. A conference
+         *     has one valid statement: publishing again revokes the previous one. Nothing is emailed.
+         */
+        post: operations["issueStatement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2907,7 +2929,7 @@ export interface components {
             attachmentCount: number;
         };
         /** @enum {string} */
-        DocKind: "acceptance_letter" | "certificate" | "committee_certificate";
+        DocKind: "acceptance_letter" | "certificate" | "committee_certificate" | "conference_statement";
         DocPlaceholder: {
             name: string;
             description: string;
@@ -2964,7 +2986,7 @@ export interface components {
             kind: components["schemas"]["DocKind"];
             /**
              * Format: uuid
-             * @description Null for committee certificates
+             * @description Null for committee certificates and conference statements
              */
             submissionId: string | null;
             /** @description Paper number (0 for committee certificates) */
@@ -5689,6 +5711,30 @@ export interface operations {
                     "application/json": components["schemas"]["DocCommitteeIssueResult"];
                 };
             };
+            503: components["responses"]["Error"];
+        };
+    };
+    issueStatement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: components["parameters"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published statement */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocIssued"];
+                };
+            };
+            422: components["responses"]["Error"];
             503: components["responses"]["Error"];
         };
     };

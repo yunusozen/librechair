@@ -200,6 +200,7 @@ export const DOC_KIND_LABELS: Record<DocKind, string> = {
   acceptance_letter: "Acceptance letter",
   certificate: "Certificate of presentation",
   committee_certificate: "Certificate of appreciation",
+  conference_statement: "Conference statement",
 };
 
 /** Issued acceptance letters and certificates. Renders nothing while loading, on error or when empty. */

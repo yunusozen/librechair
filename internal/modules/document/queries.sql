@@ -88,3 +88,9 @@ SELECT * FROM issued_documents WHERE submission_id = $1 AND revoked_at IS NULL O
 
 -- name: EventDocumentExists :one
 SELECT EXISTS (SELECT 1 FROM issued_documents WHERE event_key = $1 AND revoked_at IS NULL);
+
+-- name: RevokeStatements :many
+-- Re-issue: a conference has one valid statement.
+UPDATE issued_documents SET revoked_at = now()
+WHERE conference_id = $1 AND kind = 'conference_statement' AND revoked_at IS NULL
+RETURNING id;

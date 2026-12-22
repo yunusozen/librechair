@@ -12,6 +12,7 @@ export const KIND_LABELS: Record<DocKind, string> = {
   acceptance_letter: "Acceptance letter",
   certificate: "Certificate",
   committee_certificate: "Committee certificate",
+  conference_statement: "Conference statement",
 };
 
 /** Query keys (all under ["conference", slug, "documents"]). */

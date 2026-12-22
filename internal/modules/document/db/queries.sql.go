@@ -496,6 +496,33 @@ func (q *Queries) RevokeMemberCertificates(ctx context.Context, arg RevokeMember
 	return items, nil
 }
 
+const revokeStatements = `-- name: RevokeStatements :many
+UPDATE issued_documents SET revoked_at = now()
+WHERE conference_id = $1 AND kind = 'conference_statement' AND revoked_at IS NULL
+RETURNING id
+`
+
+// Re-issue: a conference has one valid statement.
+func (q *Queries) RevokeStatements(ctx context.Context, conferenceID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, revokeStatements, conferenceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []uuid.UUID{}
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revokeSubmissionDocuments = `-- name: RevokeSubmissionDocuments :many
 UPDATE issued_documents SET revoked_at = now()
 WHERE submission_id = $1 AND revoked_at IS NULL

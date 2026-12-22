@@ -1,0 +1,26 @@
+<div class="statement">
+  <header>
+    <h1>{{.Conference.Name}}</h1>
+    <div class="meta"><strong>{{.Conference.Acronym}}</strong>{{if .Conference.Dates}}<br>{{.Conference.Dates}}{{end}}</div>
+  </header>
+
+  <h2>To Whom It May Concern</h2>
+
+  <p>The {{.Conference.Name}} ({{.Conference.Acronym}}) was held{{if .Conference.Dates}} on {{.Conference.Dates}}{{end}}.</p>
+
+  <p>The conference received {{.Stats.Submissions}} paper submissions, and {{.Stats.Accepted}} papers were accepted. In total, {{.Stats.Presented}} papers, written by {{.Stats.PresentedAuthors}} authors, were presented at the conference.</p>
+
+  <p>This statement is issued for submission to the relevant institutions.</p>
+
+  <div class="signature-block">
+    <p>Sincerely,</p>
+    {{if .SignatureURL}}<img class="signature" src="{{.SignatureURL}}" alt="">{{end}}
+    <p class="signer">{{if .SignerName}}{{.SignerName}}{{else}}{{.Conference.Acronym}} Organizing Committee{{end}}</p>
+    {{if .SignerTitle}}<p>{{.SignerTitle}}</p>{{end}}
+  </div>
+
+  <footer>
+    <img class="qr" src="{{.QRCode}}" alt="">
+    <div>Verify this statement at<br>{{.VerifyURL}}</div>
+  </footer>
+</div>

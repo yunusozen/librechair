@@ -423,6 +423,8 @@ func (s *Service) Resend(ctx context.Context, id uuid.UUID) error {
 		data["Number"], data["Title"] = sub.Number, sub.Title
 	}
 	switch DocKind(d.Kind) {
+	case ConferenceStatement:
+		return httpx.NewError(http.StatusUnprocessableEntity, "no_recipient", "A conference statement has no recipient; share its link instead.")
 	case CommitteeCertificate:
 		key = "committee_certificate"
 		if d.RecipientEmail != "" {
@@ -560,6 +562,9 @@ func (s *Service) filename(ctx context.Context, d db.IssuedDocument) (string, er
 	c, err := s.confs.ByID(ctx, d.ConferenceID)
 	if err != nil {
 		return "", err
+	}
+	if DocKind(d.Kind) == ConferenceStatement {
+		return fileSafe(c.Acronym) + "-conference-statement.pdf", nil
 	}
 	if !d.SubmissionID.Valid {
 		return fileSafe(c.Acronym) + "-" + strings.ReplaceAll(d.Kind, "_", "-") + "-" + fileSafe(d.RecipientName) + ".pdf", nil
