@@ -327,6 +327,7 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [listText, setListText] = useState("");
+  const [country, setCountry] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [check, setCheck] = useState<{ sig: string; result: BulkResult } | null>(null);
@@ -337,13 +338,15 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
 
   const external = audience === "external_list";
   const recipients = useMemo(() => (external ? parseRecipients(listText) : []), [external, listText]);
-  const sig = JSON.stringify([audience, subject, body, recipients]);
+  const byCountry = !external && audience !== "pc_members" && audience !== "pending_reviewers";
+  const countryFilter = byCountry ? country.trim() : "";
+  const sig = JSON.stringify([audience, subject, body, recipients, countryFilter]);
   const checked = check && check.sig === sig ? check.result : null;
   const audienceInfo = AUDIENCES.find((a) => a.value === audience);
 
   const bulk = useMutation({
     mutationFn: (dryRun: boolean) =>
-      call(client.POST("/api/conferences/{slug}/emails/bulk", { params: { path: { slug } }, body: { audience, subject, body, dryRun, ...(external ? { recipients } : {}) } })),
+      call(client.POST("/api/conferences/{slug}/emails/bulk", { params: { path: { slug } }, body: { audience, subject, body, dryRun, ...(external ? { recipients } : {}), ...(countryFilter ? { country: countryFilter } : {}) } })),
     onMutate: () => {
       setErrors({});
       setFormError(null);
@@ -404,6 +407,18 @@ function SendTab({ slug, toast }: { slug: string; toast: Toast }) {
             </option>
           ))}
         </SelectField>
+        {byCountry && (
+          <div className="max-w-md">
+            <Field
+              label="Country (optional)"
+              value={country}
+              onChange={(e) => setCountry(e.target.value)}
+              error={errors.country}
+              placeholder="Türkiye"
+              hint="Only the listed authors from this country. Leave empty for everyone in the audience."
+            />
+          </div>
+        )}
         {external && (
           <>
             <AnnouncementProgress slug={slug} />

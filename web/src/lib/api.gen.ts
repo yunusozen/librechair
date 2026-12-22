@@ -5302,6 +5302,11 @@ export interface operations {
                     subject: string;
                     body: string;
                     dryRun: boolean;
+                    /**
+                     * @description Author audiences only: keep just the listed authors whose country matches (case and accents
+                     *     ignored; Turkey and Türkiye are the same). Empty means everyone.
+                     */
+                    country?: string;
                     /** @description Only for audience=external_list. */
                     recipients?: components["schemas"]["MailExternalRecipient"][];
                 };

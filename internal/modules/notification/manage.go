@@ -218,12 +218,19 @@ func (s *Service) SendBulk(ctx context.Context, slug string, in SendBulkEmailJSO
 	if err != nil {
 		return BulkResult{}, err
 	}
+	country := ""
+	if in.Country != nil {
+		country = countryKey(*in.Country)
+	}
+	if country != "" && (in.Audience == ExternalList || in.Audience == PcMembers || in.Audience == PendingReviewers) {
+		return BulkResult{}, httpx.Validation(map[string]string{"country": "A country can only narrow an author audience."})
+	}
 	if in.Audience == ExternalList {
 		return s.sendAnnouncement(ctx, conf, in)
 	} else if in.Recipients != nil {
 		return BulkResult{}, httpx.Validation(map[string]string{"recipients": "Recipients are only used with an external list."})
 	}
-	list, err := s.audience(ctx, conf, in.Audience)
+	list, err := s.audience(ctx, conf, in.Audience, country)
 	if err != nil {
 		return BulkResult{}, err
 	}
@@ -266,7 +273,9 @@ func (s *Service) SendBulk(ctx context.Context, slug string, in SendBulkEmailJSO
 }
 
 // audience resolves a MailAudience to recipients (see api/notification.yaml).
-func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a MailAudience) ([]recipient, error) {
+// A non-empty country (a countryKey) keeps only the listed authors from that country; a submitter
+// who is not listed as an author has no country and is then left out.
+func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a MailAudience, country string) ([]recipient, error) {
 	var set recipientSet
 	switch a {
 	case PcMembers:
@@ -346,20 +355,36 @@ func (s *Service) audience(ctx context.Context, conf confinfo.Conference, a Mail
 		}
 		if a == Presenters {
 			for _, au := range sub.Authors {
-				if au.IsPresenter {
+				if au.IsPresenter && fromCountry(au, country) {
 					set.add(au.Email, au.FullName())
 				}
 			}
 			continue
 		}
-		if u, ok := users[sub.SubmitterID]; ok {
+		if u, ok := users[sub.SubmitterID]; ok && country == "" {
 			set.add(u.Email, u.FullName())
 		}
 		for _, au := range sub.Authors {
-			set.add(au.Email, au.FullName())
+			if fromCountry(au, country) {
+				set.add(au.Email, au.FullName())
+			}
 		}
 	}
 	return set.list, nil
+}
+
+func fromCountry(a subinfo.Author, country string) bool {
+	return country == "" || countryKey(a.Country) == country
+}
+
+// countryKey folds the free-text spellings of a country: case, the Turkish dotted i and ü, and
+// Turkey/Türkiye.
+func countryKey(s string) string {
+	k := strings.NewReplacer("\u0307", "", "ü", "u").Replace(strings.ToLower(strings.TrimSpace(s)))
+	if k == "turkiye" {
+		return "turkey"
+	}
+	return k
 }
 
 // --- email log ---

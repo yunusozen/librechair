@@ -231,6 +231,17 @@ func TestBulkAudiences(t *testing.T) {
 	if w.count(`SELECT count(*) FROM outgoing_emails`) != 0 {
 		t.Fatal("dry run sent")
 	}
+	// the country filter folds spellings and leaves out everyone else, the submitter included
+	w.subs[0].Authors[0].Country, w.subs[0].Authors[1].Country = "TÜRKİYE", "India"
+	w.subs[2].Authors[0].Country = "Turkey"
+	tr := "Türkiye"
+	in.Audience, in.Country = PresentedAuthors, &tr
+	if res, err := w.svc.SendBulk(w.chair, w.conf.Slug, in); err != nil || res.Recipients != 2 {
+		t.Fatalf("country: %+v %v", res, err)
+	}
+	in.Audience = PcMembers
+	fieldErr(t, mustErr(w.svc.SendBulk(w.chair, w.conf.Slug, in)), "country")
+	in.Country = nil
 	// validation
 	in.Body = "{{.Nme}}"
 	fieldErr(t, mustErr(w.svc.SendBulk(w.chair, w.conf.Slug, in)), "body")

@@ -262,7 +262,11 @@ type SendBulkEmailJSONBody struct {
 	// external_list = the recipients given in the request (announcements such as a call for papers).
 	Audience MailAudience `json:"audience"`
 	Body     string       `json:"body"`
-	DryRun   bool         `json:"dryRun"`
+
+	// Country Author audiences only: keep just the listed authors whose country matches (case and accents
+	// ignored; Turkey and Türkiye are the same). Empty means everyone.
+	Country *string `json:"country,omitempty"`
+	DryRun  bool    `json:"dryRun"`
 
 	// Recipients Only for audience=external_list.
 	Recipients *[]MailExternalRecipient `json:"recipients,omitempty"`

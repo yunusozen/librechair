@@ -95,6 +95,11 @@ paths:
                 subject: { type: string }
                 body: { type: string }
                 dryRun: { type: boolean }
+                country:
+                  type: string
+                  description: |
+                    Author audiences only: keep just the listed authors whose country matches (case and accents
+                    ignored; Turkey and Türkiye are the same). Empty means everyone.
                 recipients:
                   type: array
                   description: Only for audience=external_list.
